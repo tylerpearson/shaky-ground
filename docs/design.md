@@ -223,7 +223,7 @@ quake marks before the first place label. The roof rings are not a map layer (se
 | 2 | `cells` | fill | 8 to 15 | color `cellEraColorExpression()`; no outline, no antialiasing; opacity 1 through z14, fading to 0 by z14.6 |
 | 3 | `zone-ap-fill` | fill | 8+ | `#131426` at 0.10 |
 | 4 | `zone-liq-fill` | fill | 8+ | `#00829e`; opacity 0.22 at z9, 0.27 at z12, 0.32 from z14 |
-| 5 | `zone-slide-fill` | fill | 8+ | `#dca81c`; opacity 0.16 at z9, 0.28 at z12, 0.42 from z14 |
+| 5 | `zone-slide-fill` | fill | 8+ | `#dca81c`; opacity 0.2 at z9, 0.34 at z12, 0.42 from z14 |
 | 6 | `zone-ne-hatch` | fill | 8+ | `fill-pattern: "hatch-ne"`, opacity 0.55; always drawn |
 | 7 | `zone-liq-line`, `zone-slide-line` | line | liq 11+, slide 13+ | `#03697b` / `#93690d`, 1.25px, full color (fades in over half a zoom) |
 | 8 | `zone-ap-line` | line | 8+ | `#131426`, 1px, dash `[3, 2]`, full color |
@@ -284,7 +284,7 @@ Era is ordinal, so it gets one hue and a monotone lightness ramp. Old is dark.
 | 2 | 1972–1994 | 1972 to 1994 | `#4543ae` | 0.45 0.165 278 |
 | 3 | 1995–2015 | 1995 to 2015 | `#666cc8` | 0.57 0.14 278 |
 | 4 | 2016 and later | 2016 on | `#8c95dc` | 0.69 0.105 278 |
-| | No year | missing or before 1850 | `#baafa4` | 0.76 0.02 70 |
+| | No year | missing or before 1850 | `#a8a8ab` | 0.73 0.00 — |
 
 Why old is dark:
 
@@ -299,8 +299,10 @@ Why old is dark:
 Why indigo: red and orange read as a verdict, green reads as safe, and teal and ochre are
 taken by the zones. Indigo is as far from both zone hues as the wheel allows.
 
-"No year" is a warm stone gray: lighter than every era, opposite in temperature, clearly
-not a step on the ramp. It always has its own key entry.
+"No year" is a neutral gray with no hue, clearly not a step on the ramp. It always has its own
+key entry. (It was a warm stone gray until 2026-11-30; that read as the landslide ochre, and
+"No year" cells bunch in the same hills as the landslide zones, so turning Landslide off
+looked like it did nothing.)
 
 **The era key is a joined ramp with year ticks.** Five swatches with no gaps, and the four
 boundary years printed at the joints: `1933 · 1971 · 1994 · 2015`. Those are the four code
@@ -342,7 +344,7 @@ the building tooltip carry it there.
 | Zone | Key | Fill | Opacity | Tint on ground | Outline |
 |---|---|---|---|---|---|
 | Liquefaction | `liq` | `#00829e` | 0.22 at z9, 0.27 at z12, 0.32 from z14 | `#a4ceda` at 0.32 | `#03697b`, solid, from z11 |
-| Landslide | `sl` | `#dca81c` | 0.16 at z9, 0.28 at z12, 0.42 from z14 | `#e8d39a` at 0.42 | `#93690d`, solid, from z13 |
+| Landslide | `sl` | `#dca81c` | 0.2 at z9, 0.34 at z12, 0.42 from z14 | `#e8d39a` at 0.42 | `#93690d`, solid, from z13 |
 | Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, dashed, from z8 |
 | Not evaluated | `ne` | hatch | 0.55 | | none |
 
@@ -423,7 +425,7 @@ plain rows, not buttons, and the hatch row does not change with the switches.
 
 ### Marks
 
-One `circle` layer on one GeoJSON source that holds every quake in the catalog, loaded
+Two `circle` layers (a blurred halo under the mark) on one GeoJSON source that holds every quake in the catalog, loaded
 once. A frame writes only feature-state; it never calls `setData` and is not throttled.
 All quakes are `--signal`; depth is not encoded.
 
@@ -432,35 +434,42 @@ magnitude `M` and its age `a` (0 at the moment it happens, 1 when it disappears)
 not on screen has neither and draws nothing:
 
 ```
-life = clamp(0.6 + 1.4 * (M - 2), 0.6, 7)        seconds of wall-clock time
-r    = 2.5 * 1.55 ** (M - 2) * (1 + 0.8 * a)      px at zoom 8 scale
-o    = (1 - a) ** 2
+life = clamp(1.2 + 1.4 * (M - 2), 1.2, 8)        seconds of wall-clock time
+r    = 4.5 * 1.6 ** (M - 2) * (1 + 0.5 * a)       px before the zoom factor
+o    = 1 - a ** 2
 ```
 
-Radius by magnitude before growth: M2 2.5px, M3 3.9px, M4 6.0px, M5 9.3px, M6 14.4px,
-M6.7 19.6px. Each whole magnitude is 2.4 times the area. Small quakes flicker for half a
-second; Northridge stays for seven.
+Radius by magnitude before growth: M2 4.5px, M3 7.2px, M4 11.5px, M5 18.4px, M6 29.5px,
+M6.7 41.6px. Each whole magnitude is 2.6 times the area. Small quakes stay for over a
+second; Northridge stays for eight. (Until 2026-11-30 marks were 2.5 * 1.55 ** (M - 2),
+lived 0.6 s at M2 and faded as (1 - a) ** 2 (dimming from the first frame) with no halo; the owner found them too faint
+to follow during play.)
 
 ```js
 const R = ["coalesce", ["feature-state", "r"], 0];
 const O = ["coalesce", ["feature-state", "o"], 0];
+const radius = (k) => ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.4 * k, R], 14, ["*", 2.6 * k, R]];
+// quakes-glow, under the mark
+paint: { "circle-radius": radius(2.6), "circle-color": "#ed4423", "circle-opacity": ["*", 0.6, O],
+  "circle-blur": 1, "circle-pitch-alignment": "map" }
+// quakes
 paint: {
-  "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.1, R], 14, ["*", 2.4, R]],
+  "circle-radius": radius(1),
   "circle-color": "#ed4423",
-  "circle-opacity": ["*", 0.85, O],
+  "circle-opacity": ["*", 0.95, O],
   "circle-stroke-color": "#ffffff",
-  "circle-stroke-width": 1,
-  "circle-stroke-opacity": ["*", 0.9, O],
+  "circle-stroke-width": 1.5,
+  "circle-stroke-opacity": O,
   "circle-pitch-alignment": "map",
 }
 ```
 
 The circles lie on the ground like ripples, and are drawn above the buildings. The white
 rim separates overlapping marks and lifts them off dark roofs. With reduced motion, drop
-the growth term (`r` without `1 + 0.8 * a`) and keep the fade.
+the growth term (`r` without `1 + 0.5 * a`) and keep the fade.
 
 **Northridge residue.** In Northridge mode a mark that has finished its life does not
-vanish: it stays at a floor of `o` 0.22 and 40% of its peak radius until the mode
+vanish: it stays at a floor of `o` 0.22 and a third of its peak radius until the mode
 is left, so the aftershock sequence builds up on the map. When the Northridge window
 finishes, its last frame stays on the map. Leaving Northridge mode (a second press on the
 chip, or any return to the whole catalog) clears every mark and hides the contours.
@@ -731,7 +740,7 @@ round 2: `--map-select` (selection is an ink ring, MAP.select is gone from era.j
   --era-2: #4543ae;
   --era-3: #666cc8;
   --era-4: #8c95dc;
-  --era-none: #baafa4;
+  --era-none: #a8a8ab;
 
   /* zones: solid color, map opacity, the tint that results on ground, outline */
   --zone-liq: #00829e;

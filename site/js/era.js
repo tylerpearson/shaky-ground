@@ -15,8 +15,9 @@ export const ERAS = Object.freeze([
   { id: 4, label: "2016 and later", short: "2016+", from: 2016, to: 9999, color: "#8c95dc" },
 ].map(Object.freeze));
 
-// Year built missing or below MIN_YEAR.
-export const UNKNOWN = "#baafa4";
+// Year built missing or below MIN_YEAR. A neutral gray: a warm stone read as the landslide
+// ochre, and "No year" cells bunch in the same hills as the landslide zones.
+export const UNKNOWN = "#a8a8ab";
 export const UNKNOWN_LABEL = "No year";
 
 // Hazard zones. `key` is the building/cell property and block-file flag name,

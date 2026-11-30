@@ -28,6 +28,7 @@ const CELLS = "cells";
 // credit at the zooms where no building is drawn (MapLibre lists identical strings once).
 const BUILDINGS_CREDIT = "Buildings: LA County Building Outlines (2020), LA County Assessor";
 const QUAKES = "quakes";
+const QUAKE_GLOW = "quakes-glow";
 export const BUILDING_ZOOM = 14; // buildings rise from here; cells fade out across it
 const WARM_FROM = BUILDING_ZOOM - 2;
 // Basemap anchors (style/basemap.json): ground layers, then water, roads, labels.
@@ -375,13 +376,22 @@ function watchPointer(gl, events, flyTo) {
 function createQuakeMarks(gl) {
   const R = ["coalesce", ["feature-state", "r"], 0];
   const O = ["coalesce", ["feature-state", "o"], 0];
+  const radius = (k) => ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.4 * k, R], 14, ["*", 2.6 * k, R]];
   const PAINT = {
-    "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.1, R], 14, ["*", 2.4, R]],
+    "circle-radius": radius(1),
     "circle-color": MAP.signal,
-    "circle-opacity": ["*", 0.85, O],
+    "circle-opacity": ["*", 0.95, O],
     "circle-stroke-color": MAP.rim,
-    "circle-stroke-width": 1,
-    "circle-stroke-opacity": ["*", 0.9, O],
+    "circle-stroke-width": 1.5,
+    "circle-stroke-opacity": O,
+    "circle-pitch-alignment": "map",
+  };
+  // A soft halo under each mark, so a small quake still reads over dark cells and roofs.
+  const GLOW = {
+    "circle-radius": radius(2.6),
+    "circle-color": MAP.signal,
+    "circle-opacity": ["*", 0.6, O],
+    "circle-blur": 1,
     "circle-pitch-alignment": "map",
   };
   let catalog = { type: "FeatureCollection", features: [] }; // kept if set before the source exists
@@ -391,6 +401,7 @@ function createQuakeMarks(gl) {
   return {
     addLayer(before) {
       gl.addSource(QUAKES, { type: "geojson", data: catalog, buffer: 32, tolerance: 0 });
+      gl.addLayer({ id: QUAKE_GLOW, type: "circle", source: QUAKES, paint: GLOW }, before);
       gl.addLayer({ id: QUAKES, type: "circle", source: QUAKES, paint: PAINT }, before);
     },
     // Point features with numeric top-level ids and empty properties.

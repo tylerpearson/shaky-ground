@@ -22,7 +22,7 @@ const FAULT_LAYERS = { ap: ["faults", "faults-inferred"] }; // the traces follow
 // Fill opacity by zoom, thinner at county zoom so the era cells stay the loudest thing; from
 // FULL_AT on, each zone is at its ZONES opacity (the key swatches and CSS tokens use that one).
 const FULL_AT = 14;
-const FILL_STOPS = { liq: [[9, 0.22], [12, 0.27]], sl: [[9, 0.16], [12, 0.28]] };
+const FILL_STOPS = { liq: [[9, 0.22], [12, 0.27]], sl: [[9, 0.2], [12, 0.34]] };
 // The zoom each outline fades in at. Landslide zones are thousands of slivers on every
 // slope: outlined from farther out they turn to mud, and are most of the frame's cost.
 const LINE_FROM = { liq: 11, sl: 13, ap: 8 };

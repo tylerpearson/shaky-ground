@@ -2,16 +2,20 @@
 // holds once, the marks on them at a moment, and the seismogram trace over a span of time.
 // No DOM, no map. Mark formulas: docs/design.md section 7.
 
-const MAX_LIFE = 7; // seconds of wall-clock time the largest mark stays on screen
+const MAX_LIFE = 8; // seconds of wall-clock time the largest mark stays on screen
 const MAX_MARKS = 4000; // newest marks kept per frame (the Northridge window holds 1,906)
 // The residue a kept mark settles to: opacity, and radius as a share of the base radius
-// (0.72 x base is 40% of the grown peak, 1.8 x base).
+// (0.5 x base is a third of the grown peak, 1.5 x base).
 const FLOOR_O = 0.22;
-const FLOOR_R = 0.72;
-const SETTLE_A = 1 - Math.sqrt(FLOOR_O); // the age at which (1 - a)^2 reaches the floor
+const FLOOR_R = 0.5;
+// Opacity is 1 - a^2: a mark holds near full strength for most of its life and fades at the
+// end, so it can be followed against the dark cells.
+const fade = (a) => 1 - a * a;
+const GROW = 0.5; // a mark widens by this share of its radius over its life
+const SETTLE_A = Math.sqrt(1 - FLOOR_O); // the age at which the fade reaches the floor
 
-const lifeOf = (mag) => Math.min(MAX_LIFE, Math.max(0.6, 0.6 + 1.4 * (mag - 2)));
-const radiusOf = (mag) => 2.5 * 1.55 ** (mag - 2);
+const lifeOf = (mag) => Math.min(MAX_LIFE, Math.max(1.2, 1.2 + 1.4 * (mag - 2)));
+const radiusOf = (mag) => 4.5 * 1.6 ** (mag - 2);
 
 // columnar JSON { t, lon, lat, mag } (sorted by t) -> typed arrays + precomputed mark terms
 export function createCatalog(json) {
@@ -80,15 +84,15 @@ export function createCatalog(json) {
         if (a >= 1 && !stays) continue;
         k--;
         marks.ids[k] = i;
-        const r = grow ? r0[i] * (1 + 0.8 * Math.min(1, a)) : r0[i];
-        const o = (1 - Math.min(1, a)) ** 2;
+        const r = grow ? r0[i] * (1 + GROW * Math.min(1, a)) : r0[i];
+        const o = fade(Math.min(1, a));
         if (!stays || o >= FLOOR_O) {
           marks.r[k] = r;
           marks.o[k] = o;
         } else {
           // Past the moment its fade meets the floor, the mark shrinks to the floor's size.
           const s = Math.min(1, (a - SETTLE_A) / (1 - SETTLE_A));
-          const from = grow ? r0[i] * (1 + 0.8 * SETTLE_A) : r0[i];
+          const from = grow ? r0[i] * (1 + GROW * SETTLE_A) : r0[i];
           marks.r[k] = from + (r0[i] * FLOOR_R - from) * s;
           marks.o[k] = FLOOR_O;
         }
