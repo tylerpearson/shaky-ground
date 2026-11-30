@@ -25,11 +25,11 @@ of meters to cancellation on building-sized rings).
 | `fetch_retrofits.py` | LADBS permits `pi9x-tg5x`, `dyxf-7hc4`, `e67z-kt2n` | `data/raw/retrofits.json`: `{apn: [{"y": issueYear, "k": "ss"|"ndc", "p": permitNbr, "s": statusDesc}]}` (apn = 10-digit AIN; a permit matching both kinds appears once per kind; includes pre-2015 voluntary Div. 93/95 retrofits, filter on `y` for the mandatory era). `data/raw/retrofits.meta.json`: inclusion rules, counts by kind/year/status, ordinance citations (Ord. 183893 covers both programs; 183894 is unrelated), City lookup URLs, and `program`: counts from the City's own program lists (below) |
 | `shakemap.py` (`--refresh` re-downloads) | USGS ShakeMap Atlas MMI contours for Northridge (`ci3144585`), cached at `data/raw/shakemap/cont_mmi.json` | `site/data/shakemap-northridge.json` (below); fails if the download's shape differs or the output is over 30 KB |
 | `quakes.py` (`--offline`: cached downloads only) | SCEDC Hauksson–Yang–Shearer relocated catalog where it covers, USGS ComCat otherwise | `site/data/quakes.json` |
-| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,slide,ap,noeval,faults}.ndjson` (simplified); `site/data/outside.json` (below); `load_zone_index()` for `join.py` |
+| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,liq-edge,slide,ap,noeval,faults}.ndjson` (simplified; `liq-edge` below); `site/data/outside.json` (below); `load_zone_index()` for `join.py` |
 | `join.py` (+`stores.py`, `roll.py`) | buildings store, parcel store, zones, retrofits | `data/build/buildings.ndjson`, `data/build/join.json` (counts, match kinds, timings) |
 | `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json`, `data/raw/retrofits.meta.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner, `join.retroParcels` ≠ `meta.retro.buildings`, or the `byCity` `n` sum plus `join.noJurisdiction` ≠ `meta.buildings` |
 | `spike.py` | every source | stdout: row counts, fields, HEIGHT unit check, one joined Eagle Rock building |
-| `tiles.sh` (+`split_tiles.py`, `tile_metadata.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles`; metadata stripped of local paths (below) |
+| `tiles.sh [all\|cells\|zones\|buildings]` (+`split_tiles.py`, `tile_metadata.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles`; metadata stripped of local paths (below). Default `all`; one target rebuilds only that archive (`zones` skips the long buildings step) |
 
 Cached downloads (`quakes.py`, `shakemap.py`) go through `download.py`
 (`download(url, dest, refresh, offline)`: atomic, cached, one generic User-Agent).
@@ -46,9 +46,23 @@ Cached downloads (`quakes.py`, `shakemap.py`) go through `download.py`
   axis-aligned rectangles; two cells off Palos Verdes and Long Beach are partly mapped). Props
   `code` (USGS quad code) and `q` (name, when CGS lists the quad with an `ap`-only map). The
   map draws water above this layer.
-- Tile props: `liq`/`slide`/`ap`: `q` (quad name). `faults`: `n` name, `age` 0 historic /
+- Tile props: `liq`/`slide`/`ap`: `q` (quad name); `liq-edge`: none. `faults`: `n` name, `age` 0 historic /
   1 latest Quaternary / 2 late Quaternary / 3 undifferentiated Quaternary, `slip` 0 >5 /
   1 1–5 / 2 0.2–1 / 3 <0.2 mm/yr (omitted if unspecified), `inf` 1 = inferred/approximate.
+- `liq-edge`: the liquefaction outline the map strokes. CGS publishes liquefaction zones one
+  7.5′ map sheet at a time, so a zone that crosses a sheet edge is two polygons, and
+  stroking their rings draws the straight sheet edge through the zone. `liq-edge` is the
+  `liq` rings (outer and holes, after simplification) as LineStrings with the seams left
+  out; no props. A seam is a segment that is axis-aligned (ends under `SEAM_SKEW_M` 3 m
+  apart across the axis), at least `SEAM_MIN_M` 5 m long, with both ends in the seam band
+  of the same grid line: meridians −92.5 to −72.5 m from the nominal 0.125° longitude,
+  parallels −5 to +10 m from the nominal latitude. Measured on the county's rings
+  (10,561 km): 542 km of seams, 320 km on meridians 83–89 m west of nominal (NAD27 sheet
+  corners in NAD83 data) and 222 km on parallels 1–6 m north; no other offset gathers more
+  than 3 km. A ring is split at its seams and each remaining run is one LineString (a ring
+  with no seam stays closed): 1,624 features, 10,020 km. Where a zone stops at a sheet whose
+  neighbour was not evaluated, that straight edge is a seam too and is not stroked; the fill
+  (`liq`) still ends there against the hatch.
 - API: `zones.load_zone_index().flags(lon, lat)` → bit OR of `config.LIQ|SLIDE|AP|NOEVAL`;
   `zones.flag_props(mask)` → `{"liq":1,"sl":1,"ap":1,"ne":1}` subset. Exact against the raw
   (unsimplified) polygons.
@@ -259,7 +273,7 @@ decimals. USGS data, public domain.
 |---|---|---|
 | `site/data/buildings/<z10x>-<z10y>.pmtiles` + `buildings/index.json` | z14–16 | `buildings`; footprints under `config.TINY_M2` dropped below z15 |
 | `site/data/cells.pmtiles` | z8–13 | `cells` |
-| `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `slide`, `ap`, `noeval`, `faults` |
+| `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `liq-edge`, `slide`, `ap`, `noeval`, `faults` |
 
 `buildings/index.json` = `{"zoom": 10, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...]}`.
 Every archive < 90 MB; all of `site/` < 1 GB.
@@ -289,7 +303,7 @@ la-city-map. Basemap OpenFreeMap + AWS terrarium terrain. `site/data/` is genera
 git-ignored on `main`; it is published on the orphan branch `site-data`.
 
 Modules (`site/js/`): `main.js` (wiring + URL state), `data.js` (fetch + caches), `tiles.js`
-(`regional://` protocol), `map.js` (sources/layers/camera/pick), `era.js` (palette, labels: `ERAS`, `UNKNOWN`, `ZONES`, `HATCH`, `MAP`, `eraOf`, `eraColor`, `zonesOf`, `eraColorExpression`, `cellEraColorExpression`; spec in `docs/design.md`),
-`zones.js` (zone layers + toggles + hatch), `replay.js` (quake slider, typed arrays, one
+(`regional://` protocol), `map.js` (sources/layers/camera/pick), `era.js` (palette, labels: `ERAS`, `UNKNOWN`, `ZONES`, `HATCH`, `STIPPLE`, `MAP`, `eraOf`, `eraColor`, `zonesOf`, `eraColorExpression`, `cellEraColorExpression`; spec in `docs/design.md`),
+`zones.js` (zone layers + toggles + hatch and stipple; the liquefaction outline from `liq-edge`), `screen.js` (`PHONE_QUERY`, `phone`: the one-column layout's media query), `replay.js` (quake slider, typed arrays, one
 GeoJSON source), `block.js` (row panel), `search.js`, `rail.js`, `card.js` (single building),
 `format.js`, `dom.js`.

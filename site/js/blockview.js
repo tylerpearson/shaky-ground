@@ -15,7 +15,7 @@ const LAST_YEAR = new Date().getFullYear();
 const SPAN = LAST_YEAR - FIRST_YEAR + 1;
 const DECADES = [1900, 1950, 2000];
 const MIN_SCALE_M = 12; // the height scale never tops out below 12 m
-const NO_HEIGHT_M = 3; // a building with no height is drawn this tall, in outline
+const NO_HEIGHT_M = 3; // a building with no height is drawn this tall
 const YEAR_STACK = 96; // px: the tallest year bar
 const YEAR_UNIT = 16; // px per building, at most
 const YEAR_MIN = 6; // px: the shortest year bar
@@ -201,7 +201,7 @@ function streetStrip(buildings, { point, leave, follow, onPick }) {
     const n = houseNumber(b.addr);
     return h("button", {
       type: "button", class: "slot", tabindex: i === 0 ? "0" : "-1", "aria-pressed": "false",
-      "aria-label": spoken(b), "data-id": b.id, "data-nh": b.h ? null : "",
+      "aria-label": spoken(b), "data-id": b.id,
       style: `--bar:${barShare(b).toFixed(4)};--c:${eraColor(b.era)}`,
       onclick: () => onPick(b),
       onpointerenter: point([b.id], () => barTip(b)), onpointermove: follow, onpointerleave: leave,

@@ -12,13 +12,14 @@ js/state.js         store (get/set/subscribe) + URL hash parse/format
 js/bus.js           event bus for moments (a click, a tick), not facts
 js/data.js          JSON loading, building records
 js/map.js           the MapLibre view and the map API below
-js/zones.js         zone layers, hatch image, fault lines, county mask; showZones
+js/zones.js         zone layers, hatch and stipple images, fault lines, county mask; showZones
 js/shaking.js       Northridge shaking contours: addShakingLayers, showShaking
 js/rings.js         ink rings on the roofs of the selected and lit buildings, over the map
 js/tiles.js         map data sources: pmtiles:// and regional:// protocols, GeoJSON files
-js/key.js           legend: era ramp, zone switches
+js/key.js           legend: era ramp, zone switches, the zones' definitions ("What these mean")
 js/tip.js           hover tooltip (map; reusable by charts)
 js/drawer.js        the drawer's open/close mechanics
+js/screen.js        PHONE_QUERY (the one-column layout's media query) and `phone`, its MediaQueryList
 js/format.js        every number and every zone/era word on the page
 js/dom.js           h() and s() element builders
 js/era.js           eras, zones, colors (the only place colors live in JS)
@@ -50,6 +51,7 @@ read it and subscribe; they redraw from it and nothing else.
 | `building` | building id or `null` | block.js | The selected building. The map keeps its era color and draws a 2.5px ink ring on its roof (`map.select`, called by block.js), never white and never `--signal`. |
 | `t` | epoch seconds or `null` | replay.js | Where the playhead rests. `null` is the start (Jan 1981). Write on pause, seek end and stop, not per frame. |
 | `playing` | boolean | replay.js | True while the replay runs. The map drops building opacity to 0.5. |
+| `northridge` | boolean | replay.js | True while the replay is in Northridge mode; mirrored in the hash as `replay=northridge`. |
 
 ```js
 state.get()                      // the current object; never mutate it
@@ -184,8 +186,13 @@ Rules:
   has no `MAP.select`. The building filters change only when `block` changes (both layers
   in one frame, so one tile reload).
 - Zone switches: `showZones(gl, zones)` (zones.js) sets the visibility of each switched
-  zone's fill and outline; the `ap` switch also shows and hides `faults` and
-  `faults-inferred`. The hatch has no switch.
+  zone's fill and outline and the layers that go with it: `liq` also `zone-liq-stipple`;
+  `ap` also `zone-ap-casing`, `faults-casing`, `faults` and `faults-inferred`. The hatch has
+  no switch. The liquefaction outline (`zone-liq-line`) is drawn from the `liq-edge` source
+  layer (the `liq` rings without the state's map-sheet seams, docs/architecture.md), the
+  fill and stipple from `liq`; zones.js keeps that mapping in `LINE_LAYER`. `zone-ap-casing`
+  and `faults-casing` are ground-colored lines under the dashed outline and the traces, so
+  they read over the dark era cells.
 - Shaking contours: `addShakingLayers(gl, { url, beforeLabels, before })` (shaking.js) adds
   the source and `shaking-casing` / `shaking-line` (under `beforeLabels`, with the fault
   traces) and `shaking-label` (under `before`), hidden; `showShaking(gl, on)` fades them.
@@ -201,16 +208,18 @@ Rules:
   whole catalog (about 575 ms a frame).
 
 Layer ids, bottom to top, for reference: `background`, `park`, `hillshade`, `cells`,
-`zone-ap-fill`, `zone-liq-fill`, `zone-slide-fill`, `zone-ne-hatch`, `zone-liq-line`,
-`zone-slide-line`, `zone-ap-line`, `outside-fill`, `outside-line`, `water`, `waterway`,
-roads, `faults`, `faults-inferred`, `shaking-casing`, `shaking-line`, street-name labels,
-`buildings`, `buildings-block`, `shaking-label`, `quakes`, place labels. Sources:
-`buildings` (regional://, layer `buildings`), `cells`, `zones`, `outside` (GeoJSON),
+`zone-ap-fill`, `zone-liq-fill`, `zone-liq-stipple`, `zone-slide-fill`, `zone-ne-hatch`,
+`zone-liq-line`, `zone-slide-line`, `zone-ap-casing`, `zone-ap-line`, `outside-fill`,
+`outside-line`, `water`, `waterway`, roads, `faults-casing`, `faults`, `faults-inferred`,
+`shaking-casing`, `shaking-line`, street-name labels, `buildings`, `buildings-block`,
+`shaking-label`, `quakes-glow`, `quakes`, place labels. Sources:
+`buildings` (regional://, layer `buildings`), `cells`, `zones` (layers `liq`, `liq-edge`,
+`slide`, `ap`, `noeval`, `faults`), `outside` (GeoJSON),
 `shaking` (GeoJSON), `quakes` (GeoJSON). Every building is drawn by exactly one of the two
 building layers (on the open block, or the rest); the rings are not a layer.
 
 The basemap, hillshade, sky and light are `style/basemap.json`. Terrain is switched on in
-`map.js` on screens wider than 820px and stays on; there is no slow-frame fallback. Both
+`map.js` outside the one-column layout (`phone` from screen.js) and stays on; there is no slow-frame fallback. Both
 DEM sources stop at z12 (design.md section 3).
 
 ## Module interfaces
@@ -231,8 +240,11 @@ export function initReplay({ map, root, data, state, bus })
 - While paused, follow `state.t` when something else changes it (back and forward re-apply
   the URL): move the playhead and redraw the marks for that moment.
 - Play resumes the current mode; at the end of the catalog the next Play restarts it.
-- Northridge: emit `deselect` (close the open panel), `await map.flyTo({ center:
-  [-118.537, 34.213], zoom: 10.5 })`, hold 600 ms on the mainshock, call
+- Northridge: emit `deselect` (close the open panel), write the playhead (the mainshock) to
+  the store and then the mode, in that order: the store never names Northridge with a
+  playhead outside its window, because the replay's own subscriber ends the mode when it
+  does. Then `await map.flyTo({ center: [-118.537, 34.213], zoom: 10.5 })` (zoom 9.7 when
+  `phone.matches`, screen.js), hold 600 ms on the mainshock, call
   `map.setShaking(true)`, then play, with the track zoomed to January 17–31, 1994. Marks
   that finish their life stay at a low floor (design.md section 7) until the mode is left,
   and the last frame stays when the window ends. The chip is a toggle; pressing it again,
@@ -343,7 +355,7 @@ export function renderRail(root, meta, milestones)
 | `#map` | shell | MapLibre container. |
 | `#map-ramp` | shell (key.js) | Compact era ramp on the map, phone only. |
 | `#map-tip` | shell (tip.js) | Map tooltip. |
-| `#key` | shell (key.js) | Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated). Top left of the stage on desktop; after the band on the phone. |
+| `#key` | shell (key.js) | Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated, and the `What these mean` disclosure with each zone's definition). Top left of the stage on desktop; on the phone the `Hazard zones` group only, directly above the map. |
 | `#drawer` | shell frame, block agent content | Only through `drawer.open` / `drawer.close`. |
 | `#band` | replay agent | Empty at load. |
 
@@ -376,8 +388,9 @@ stylesheet.
 ```js
 import { h, s } from "./dom.js";            // h("p", { class: "x" }, "text"), s("rect", {...})
 import { count, compactCount, percent, footprints, feet, builtWords, builtLine, eraWords,
-         zoneWords, zoneTerms, retrofitWords, retrofitTerm } from "./format.js";
+         zoneWords, zoneTerms, retrofitWords, retrofitTerm, METHOD } from "./format.js";
 import { ERAS, ZONES, eraOf, eraColor, zonesOf, UNKNOWN, UNKNOWN_LABEL } from "./era.js";
+import { PHONE_QUERY, phone } from "./screen.js"; // phone.matches: the one-column layout
 import { createTip } from "./tip.js";       // const tip = createTip(el); tip.show(node); tip.move({x, y}); tip.hide()
 ```
 
@@ -389,19 +402,32 @@ section that defines it (`method.html#zones`, `#not-evaluated`). `retrofitWords(
 returns `"Soft-story retrofit permit issued 2018"`, `"Non-ductile concrete retrofit permit
 issued 2019"` or `"Soft-story and non-ductile concrete retrofit permits, first issued
 2017"` (ending at "issued" when there is no year), and `retrofitTerm(rt, ry)` the same as
-`{ text, href: "method.html#retrofits" }`. Use them rather than writing the words again.
+`{ text, href: "method.html#retrofits" }`. `METHOD` holds those three links
+(`zones`, `noeval`, `retrofits`). Use them rather than writing the words or links again.
+
+Each `ZONES` entry (era.js) carries `means`, the one-sentence definition the key shows under
+that zone when `What these mean` is open: what the state's zone says could happen, never a
+finding about a building. `screen.js`'s `PHONE_QUERY` is the same string as the stylesheets'
+one-column media query, `(max-width: 820px), (max-height: 520px)`; map.js and drawer.js read
+`phone` from it rather than testing a width of their own.
 
 ## URL hash
 
-`#map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>`
+`#map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>&replay=northridge`
 
 Every part is optional; a missing part means the first-load default. Written when the
 store changes: `history.pushState` when the open block or card changes (so Back closes
 or returns to it), `history.replaceState` for everything else (camera, zones, time).
 Read at load, and again on `popstate` and `hashchange`: the camera goes to the map,
 `zones` to the key, `block` / `b` to `openBlock` / `openBuilding`, `t` to the replay
-(which follows it while paused). A block key that names no block is dropped from the
-hash.
+(which follows it while paused), `replay=northridge` to the replay's Northridge mode (a page
+opened from such a link rests paused in that mode, contours shown once the playhead is at
+or past the mainshock). A block key that names no block is dropped from the hash.
+
+`syncHash(store, defaults, { onWrite })` (state.js) does the writing and returns
+`{ quietly(fn) }`. `onWrite(hash)` is called after each write with the hash now in the
+address bar, so main can tell its own writes from the reader's edits when `hashchange`
+fires.
 
 ## Without WebGL
 

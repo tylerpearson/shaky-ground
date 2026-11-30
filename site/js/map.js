@@ -18,6 +18,7 @@ import { pmtilesSource, regionalSource, warmRegion } from "./tiles.js";
 import { addZoneLayers, showZones } from "./zones.js";
 import { addShakingLayers, showShaking } from "./shaking.js";
 import { createRoofRings } from "./rings.js";
+import { phone } from "./screen.js"; // the one-column layout: app.css stacks the page there
 
 const BASEMAP = "style/basemap.json";
 const BUILDINGS = "buildings"; // source id, and its source layer
@@ -41,7 +42,6 @@ const FADE_MS = 480;
 const TERRAIN = { source: "terrain", exaggeration: 1.3 };
 const GROUND_SLACK_M = 0.5; // the camera's center is on the ground when within this of it
 
-const phone = matchMedia("(max-width: 820px)"); // app.css stacks the page into one column here
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // tiles: { buildingsDir, cellsUrl, zonesUrl, outsideUrl?, shakingUrl? }. camera: where to start, or null for the
@@ -371,26 +371,33 @@ function watchPointer(gl, events, flyTo) {
 
 // ---------------------------------------------------------------------------- quake marks
 
+const GLOW_REACH = 28; // px: the furthest a quake's halo reaches past its mark
+
 // The catalog is set once; each frame only writes feature-state, so the replay never
 // re-tiles the source (and never flushes the terrain cache).
 function createQuakeMarks(gl) {
   const R = ["coalesce", ["feature-state", "r"], 0];
   const O = ["coalesce", ["feature-state", "o"], 0];
   const radius = (k) => ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.4 * k, R], 14, ["*", 2.6 * k, R]];
+  // The halo: k times the mark's radius, but never more than GLOW_REACH px past its edge, so
+  // a large quake's halo stays a halo instead of washing over the neighbourhood.
+  const capped = (k) => ["interpolate", ["linear"], ["zoom"],
+    8, ["min", ["*", 1.4 * k, R], ["+", ["*", 1.4, R], GLOW_REACH]],
+    14, ["min", ["*", 2.6 * k, R], ["+", ["*", 2.6, R], GLOW_REACH]]];
   const PAINT = {
     "circle-radius": radius(1),
     "circle-color": MAP.signal,
     "circle-opacity": ["*", 0.95, O],
     "circle-stroke-color": MAP.rim,
     "circle-stroke-width": 1.5,
-    "circle-stroke-opacity": O,
+    "circle-stroke-opacity": ["*", O, O], // the rim fades before the disc, so old marks do not pile up into rings
     "circle-pitch-alignment": "map",
   };
   // A soft halo under each mark, so a small quake still reads over dark cells and roofs.
   const GLOW = {
-    "circle-radius": radius(2.6),
+    "circle-radius": capped(2.6),
     "circle-color": MAP.signal,
-    "circle-opacity": ["*", 0.6, O],
+    "circle-opacity": ["*", 0.6, O, O], // and so does the halo
     "circle-blur": 1,
     "circle-pitch-alignment": "map",
   };
@@ -426,14 +433,19 @@ function createQuakeMarks(gl) {
 
 // ---------------------------------------------------------------------------- screen
 
-// The credits must be seen at load (OpenStreetMap's terms), so the compact control stays
-// open until the first drag (MapLibre folds it then) or FOLD_AFTER, whichever comes first;
-// on phones a one-finger drag never pans, and the open box would cover the key. A reader
-// who has used the (i) button before then keeps what they chose.
+// MapLibre opens the compact credits at load. On larger screens they stay open until the
+// first drag (MapLibre folds them then) or FOLD_AFTER, whichever comes first; a reader who
+// uses the (i) button before then keeps what they chose. On the phone the open box would
+// cover the bottom of the map and the year ramp, and a one-finger drag never pans, so they
+// fold at once; the (i) button opens them.
 const FOLD_AFTER = 6000; // ms after load
 function foldAttributionLater(gl) {
   const attrib = gl.getContainer().querySelector(".maplibregl-ctrl-attrib");
   if (!attrib) return;
+  if (phone.matches) {
+    attrib.classList.remove("maplibregl-compact-show");
+    return;
+  }
   const timer = setTimeout(() => attrib.classList.remove("maplibregl-compact-show"), FOLD_AFTER);
   attrib.addEventListener("click", () => clearTimeout(timer), { once: true });
 }

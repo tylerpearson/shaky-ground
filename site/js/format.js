@@ -15,7 +15,7 @@ const RETROFITS = {
   3: (year) => (year ? `Soft-story and non-ductile concrete retrofit permits, first issued${year}` : "Soft-story and non-ductile concrete retrofit permits issued"),
 };
 // Where the Method page explains each kind of term.
-const METHOD = { zones: "method.html#zones", noeval: "method.html#not-evaluated", retrofits: "method.html#retrofits" };
+export const METHOD = { zones: "method.html#zones", noeval: "method.html#not-evaluated", retrofits: "method.html#retrofits" };
 
 // 2400529 -> "2,400,529"
 export const count = (n) => integer.format(n);

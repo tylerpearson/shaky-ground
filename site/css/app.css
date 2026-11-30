@@ -10,10 +10,10 @@
   --band: #131426; --band-ink: #eaebf1; --band-ink-2: #a2a3b1; --band-rule: #353647; --band-trace: #65677a;
   --signal: #ed4423; --on-signal: #131426;
   --era-0: #121337; --era-1: #2a2776; --era-2: #4543ae; --era-3: #666cc8; --era-4: #8c95dc; --era-none: #a8a8ab;
-  --zone-liq: #00829e; --zone-liq-opacity: 0.32; --zone-liq-tint: #a4ceda; --zone-liq-line: #03697b;
+  --zone-liq: #c03a92; --zone-liq-opacity: 0.26; --zone-liq-tint: #e4c2dc; --zone-liq-line: #8a1f66;
   --zone-slide: #dca81c; --zone-slide-opacity: 0.42; --zone-slide-tint: #e8d39a; --zone-slide-line: #93690d;
   --zone-ap: #131426; --zone-ap-opacity: 0.1; --zone-ap-tint: #dbdce1; --zone-ap-line: #131426;
-  --select: #ffffff; --context: #dcdde6;
+  --select: #ffffff; --context: #e6e7ee;
   --edge: rgb(19 20 38 / 0.35); /* inset line for swatches too light to hold 3:1 on the ground */
   --hatch: repeating-linear-gradient(135deg, var(--ink-3) 0 1px, transparent 1px 5.66px);
   --map-water: #c3c9d6; --map-park: #e4ece5; --map-road: #fdfdff;
@@ -27,7 +27,7 @@
   --z-map: 0; --z-overlay: 10; --z-panel: 20; --z-band: 30; --z-dropdown: 40; --z-tooltip: 50;
 }
 @media (min-width: 821px) and (max-width: 1099px) { :root { --rail-w: 320px; } }
-@media (max-width: 820px) { :root { --t-56: 2rem; --t-20: 1.125rem; } }
+@media (max-width: 820px), (max-height: 520px) { :root { --t-56: 2rem; --t-20: 1.125rem; } }
 
 /* ---------- base ---------- */
 *, *::before, *::after { box-sizing: border-box; }
@@ -170,17 +170,49 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 .ramp-ticks span { position: absolute; top: 0; left: calc(var(--sw) * var(--i)); transform: translateX(-50%); }
 .ramp-none-label { margin-top: var(--s-1); color: var(--ink-2); white-space: nowrap; }
 
-.key-rows { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+/* One column: the three switches are a list, "Not evaluated" a plain legend row under them.
+   Opening the definitions only reveals text; nothing reflows. */
+.key-rows { display: grid; grid-template-columns: 1fr; gap: var(--s-1); margin: 0; padding: 0; list-style: none; }
+/* The zones' title row carries the disclosure for the definitions. */
+.key-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-2); }
+.key-head .key-title { margin: 0; }
+.key-more {
+  position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none;
+  color: var(--ink-2); font: inherit; cursor: pointer;
+}
+.key-more:hover { color: var(--ink); }
+.key-more:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; } /* the switches' ring */
+.key-more::after {
+  content: ""; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg); transition: transform var(--t-fast) var(--ease);
+}
+.key-more[aria-expanded="true"]::after { margin-top: 3px; transform: rotate(-135deg); }
+/* width 0 / min-width 100%: the sentences wrap to the key's width instead of setting it. */
+.key-def { display: none; width: 0; min-width: 100%; margin: 0; color: var(--ink-2); }
+.key-zones[data-defs] .key-def { display: block; }
+.key-zones[data-defs] { width: 296px; }
+.key-zones[data-defs] .key-rows { gap: var(--s-2); }
+.key-lead { margin-bottom: var(--s-3); color: var(--ink); }
+.key-rows .key-def { margin-top: var(--s-1); padding-left: 31px; } /* 1 border + 8 pad + 14 swatch + 8 gap */
+.key-foot { margin-top: var(--s-3); padding-left: 31px; }
+.key-foot a { color: var(--ink); }
 .key-row {
   display: flex; align-items: center; gap: var(--s-2); width: 100%; min-height: 28px; padding: 0 var(--s-2);
   border: 1px solid transparent; border-radius: var(--radius); background: none; text-align: left; white-space: nowrap;
 }
 .key .swatch { width: 14px; height: 14px; border: 1px solid transparent; }
-.key .swatch[data-zone="liq"] { background: var(--zone-liq-tint); border-color: var(--zone-liq-line); }
+/* The liquefaction tint with the map's stipple on it. */
+.key .swatch[data-zone="liq"] {
+  border-color: var(--zone-liq-line);
+  background:
+    radial-gradient(circle, var(--zone-liq-line) 0.7px, transparent 1.1px) 0 0 / 6px 6px,
+    radial-gradient(circle, var(--zone-liq-line) 0.7px, transparent 1.1px) 3px 3px / 6px 6px,
+    var(--zone-liq-tint);
+}
 .key .swatch[data-zone="sl"] { background: var(--zone-slide-tint); border-color: var(--zone-slide-line); }
 /* The fault zone tint with a trace across it: the switch shows the traces too. */
 .key .swatch[data-zone="ap"] {
-  border-color: var(--zone-ap-line);
+  border: 1px dashed var(--zone-ap-line);
   background: linear-gradient(var(--zone-ap-line), var(--zone-ap-line)) center / 100% 1px no-repeat, var(--zone-ap-tint);
 }
 .zone-switch {
@@ -216,7 +248,7 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 .drawer[data-open] { transform: none; visibility: visible; transition-delay: 0s; }
 
 /* ---------- phone: one column, the page scrolls ---------- */
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-height: 520px) {
   body { display: flex; flex-direction: column; height: auto; min-height: 100svh; overflow: visible; }
   /* The rail and the stage dissolve; their children become items of the page column. */
   .rail, .stage, .rail-body { display: contents; }
@@ -231,12 +263,12 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 
   /* The frame is its own stack: the ramp sits over the canvas and under MapLibre's controls
      (z-index 2), so the opened attribution covers the ramp. */
-  .map-frame { order: 5; position: relative; inset: auto; flex: none; height: 64svh; min-height: 360px; margin-top: var(--s-3); isolation: isolate; }
+  .map-frame { order: 5; position: relative; inset: auto; flex: none; height: 64svh; min-height: min(360px, calc(100svh - var(--s-4))); margin-top: var(--s-3); isolation: isolate; }
   body[data-drawer] .map-frame { height: 44svh; min-height: 0; }
   #map { z-index: auto; }
   .map-ramp {
     display: block; position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 1;
-    padding: 6px var(--s-2) 2px; background: var(--ground); border-radius: var(--radius);
+    padding: 6px var(--s-2) 2px; background: var(--ground); border: 1px solid var(--rule); border-radius: var(--radius);
   }
   .map-ramp .ramp { --sw: 28px; --sh: 8px; --nw: 16px; column-gap: var(--s-2); }
   .map-ramp .key-title { margin-bottom: var(--s-1); font-size: var(--t-12); }
@@ -253,8 +285,17 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
      so the map and an open block panel stay together under them. */
   .key { order: 4; position: static; width: auto; margin-top: var(--s-4); padding: 0 var(--gutter); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--t-14); }
   .key .key-era { display: none; }
+  .key .key-zones { margin-top: 0; } /* the first group shown: no gap from a hidden one */
   .key-title { font-size: var(--t-12); }
-  .key-rows { gap: var(--s-2); }
+  .key-head { align-items: center; min-height: 28px; margin-bottom: var(--s-2); }
+  .key-more::before { content: ""; position: absolute; inset: -12px -8px; } /* a 44px touch target */
+  /* The three switches in one row (2 + 1 on the narrowest phones), "Not evaluated" under them;
+     open, one column again, each row with its sentence. */
+  .key-rows { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+  .key-plain { flex-basis: 100%; }
+  .key-plain .key-row { min-height: 28px; }
+  .key-zones[data-defs] { width: auto; }
+  .key-zones[data-defs] .key-rows { display: grid; grid-template-columns: 1fr; }
   .key-row { min-height: 44px; }
 
   .rail-body > * { order: 8; margin-left: var(--gutter); margin-right: var(--gutter); }
@@ -262,5 +303,5 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer, .zone-switch, .maplibregl-ctrl-bottom-right { transition: none; }
+  .drawer, .zone-switch, .key-more::after, .maplibregl-ctrl-bottom-right { transition: none; }
 }

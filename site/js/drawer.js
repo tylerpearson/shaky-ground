@@ -2,7 +2,7 @@
 // card. This module is only the mechanics (which view, open or closed, reachable or
 // inert); app.css draws the frame and the slide, block.js supplies what goes inside.
 // While it is open, body[data-drawer] names the view, for the phone layout in app.css.
-const phone = matchMedia("(max-width: 820px)");
+import { phone } from "./screen.js";
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 // frame: the map's frame. On the phone, opening scrolls it to the top of the viewport, so

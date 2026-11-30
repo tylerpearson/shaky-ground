@@ -13,6 +13,7 @@ const SHORT_SPAN = 60 * DAY; // below this the axis counts days, not years
 const WINDOW_MS = 480; // a change of window animates over this long when motion is allowed
 const BIG = 5; // stems of this magnitude and up draw last, in full signal
 const SMALL_ALPHA = 0.55; // the rest draw at this alpha
+const LABEL_GAP = 8; // px: a label closer than this to the one before it is left out
 
 // A stem's share of the trace's half-height: the square keeps M2-3 on the floor and lets
 // M5 and up stand out (M3 0.04, M4 0.16, M5 0.36, M6 0.64, M6.7 0.88).
@@ -181,18 +182,23 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   }
 
   // A tick stands on its date; its label centers on it but stays inside the track, so the
-  // first and last labels align to the track's ends instead of overhanging them.
+  // first and last labels align to the track's ends instead of overhanging them. A label
+  // that would come closer than LABEL_GAP to the one before it is left out; its tick stays.
   function placeAxis() {
+    let edge = -Infinity; // the right edge of the last label shown
     for (const { t, tick, label } of ticks) {
       const x = frac(t) * width;
       const out = x < 0 || x > width;
       tick.hidden = out;
       tick.style.transform = `translateX(${x.toFixed(1)}px)`;
       if (!label) continue;
-      label.hidden = out;
-      if (out) continue;
+      label.hidden = false; // measured shown
       const w = label.offsetWidth;
-      label.style.transform = `translateX(${Math.min(width - w, Math.max(0, x - w / 2)).toFixed(1)}px)`;
+      const left = Math.min(width - w, Math.max(0, x - w / 2));
+      label.hidden = out || left < edge + LABEL_GAP;
+      if (label.hidden) continue;
+      edge = left + w;
+      label.style.transform = `translateX(${left.toFixed(1)}px)`;
     }
   }
 
@@ -345,6 +351,7 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
     },
     setChip(pressed) {
       chip.setAttribute("aria-pressed", String(pressed));
+      if (width) placeChip(); // pressed, the chip is wider by its x and must stay inside the track
     },
     announce(text) {
       status.textContent = text;

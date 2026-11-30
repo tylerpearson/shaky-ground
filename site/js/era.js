@@ -23,16 +23,30 @@ export const UNKNOWN_LABEL = "No year";
 // Hazard zones. `key` is the building/cell property and block-file flag name,
 // `layer` the source layer in zones.pmtiles, `bit` the flag bit in block files.
 // `fill` at `opacity` is the map fill; `line` is the outline and the key swatch
-// border. `ne` has no fill: it is drawn with HATCH.
+// border. `ne` has no fill: it is drawn with HATCH. `means` is the one-sentence
+// definition the key shows under each zone: what the state's zone says could happen
+// ("could", never "will"), never a finding about a building.
 export const ZONES = Object.freeze([
-  { key: "liq", layer: "liq", bit: 1, label: "Liquefaction", fill: "#00829e", opacity: 0.32, line: "#03697b" },
-  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#dca81c", opacity: 0.42, line: "#93690d" },
-  { key: "ap", layer: "ap", bit: 4, label: "Fault zone", fill: "#131426", opacity: 0.1, line: "#131426" },
-  { key: "ne", layer: "noeval", bit: 8, label: "Not evaluated", fill: null, opacity: 1, line: "#65677a" },
+  { key: "liq", layer: "liq", bit: 1, label: "Liquefaction", fill: "#c03a92", opacity: 0.26, line: "#8a1f66",
+    means: "Ground where loose, wet soil could lose its strength in strong shaking." },
+  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#dca81c", opacity: 0.42, line: "#93690d",
+    means: "Slopes where strong shaking could send soil or rock sliding." },
+  { key: "ap", layer: "ap", bit: 4, label: "Fault zone", fill: "#131426", opacity: 0.1, line: "#131426",
+    means: "A band along a fault that has broken the ground surface in the last 11,700 years. The lines are mapped faults." },
+  { key: "ne", layer: "noeval", bit: 8, label: "Not evaluated", fill: null, opacity: 1, line: "#65677a",
+    means: "The state has not released a liquefaction and landslide map here. That is not a finding that the ground is clear." },
 ].map(Object.freeze));
 
 // The "not evaluated" hatch: one diagonal stroke per tile, 45 degrees.
 export const HATCH = Object.freeze({ id: "hatch-ne", size: 8, width: 1, color: "#65677a" });
+
+// The liquefaction stipple: two staggered dots per 12px tile. `light` is drawn over the dark
+// era cells, `dark` over the light ground of building zoom.
+export const STIPPLE = Object.freeze({
+  size: 12, dots: [[3, 3], [9, 9]],
+  light: { id: "stipple-liq-light", r: 0.9, color: "#fbd0ea", alpha: 0.7 },
+  dark: { id: "stipple-liq-dark", r: 0.8, color: "#8a1f66", alpha: 0.38 },
+});
 
 // Colors MapLibre paint needs that are not eras or zones.
 export const MAP = Object.freeze({
@@ -43,7 +57,7 @@ export const MAP = Object.freeze({
   ink: "#131426",
   signal: "#ed4423", // quake marks
   rim: "#ffffff", // the rim of a quake mark
-  context: "#dcdde6", // every building off the open block
+  context: "#e6e7ee", // every building off the open block
 });
 
 /** Era id for a year built, or null when the year is unknown. Same rule as config.era_of. */

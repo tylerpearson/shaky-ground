@@ -4,15 +4,17 @@
 
 const MAX_LIFE = 8; // seconds of wall-clock time the largest mark stays on screen
 const MAX_MARKS = 4000; // newest marks kept per frame (the Northridge window holds 1,906)
-// The residue a kept mark settles to: opacity, and radius as a share of the base radius
-// (0.5 x base is a third of the grown peak, 1.5 x base).
-const FLOOR_O = 0.22;
-const FLOOR_R = 0.5;
+// The residue a kept mark settles to: opacity by magnitude, so the aftershocks build up as
+// faint dots while the mainshock stays plain (M4 and below 0.14, M5 0.22, M6 0.36, M6.7 0.5),
+// and radius as a share of the base radius (0.4 x base).
+const FLOOR_O = 0.14;
+const FLOOR_MAG = 4, FLOOR_STEP = 1.6, FLOOR_MAX = 0.5;
+const floorOf = (mag) => Math.min(FLOOR_MAX, FLOOR_O * FLOOR_STEP ** Math.max(0, mag - FLOOR_MAG));
+const FLOOR_R = 0.4;
 // Opacity is 1 - a^2: a mark holds near full strength for most of its life and fades at the
 // end, so it can be followed against the dark cells.
 const fade = (a) => 1 - a * a;
 const GROW = 0.5; // a mark widens by this share of its radius over its life
-const SETTLE_A = Math.sqrt(1 - FLOOR_O); // the age at which the fade reaches the floor
 
 const lifeOf = (mag) => Math.min(MAX_LIFE, Math.max(1.2, 1.2 + 1.4 * (mag - 2)));
 const radiusOf = (mag) => 4.5 * 1.6 ** (mag - 2);
@@ -26,9 +28,11 @@ export function createCatalog(json) {
   const mag = Float32Array.from(json.mag);
   const life = new Float32Array(n);
   const r0 = new Float32Array(n);
+  const floor = new Float32Array(n); // a kept mark's residue opacity
   for (let i = 0; i < n; i++) {
     life[i] = lifeOf(mag[i]);
     r0[i] = radiusOf(mag[i]);
+    floor[i] = floorOf(mag[i]);
   }
 
   // First index whose time is > time (upper bound).
@@ -67,7 +71,7 @@ export function createCatalog(json) {
     // seconds per wall-clock second. A quake's age is wall-clock seconds since it happened,
     // over its life. Oldest first, so the newest draw on top. Same object every call.
     // `keep` ({ start, end } in epoch seconds, or null): quakes in that span do not leave
-    // when their life ends but settle at the residue floor, so the sequence builds up.
+    // when their life ends but settle at their residue floor, so the sequence builds up.
     marks(time, speed, { grow = true, keep = null } = {}) {
       const hi = after(time);
       let lo = after(time - MAX_LIFE * speed);
@@ -86,15 +90,16 @@ export function createCatalog(json) {
         marks.ids[k] = i;
         const r = grow ? r0[i] * (1 + GROW * Math.min(1, a)) : r0[i];
         const o = fade(Math.min(1, a));
-        if (!stays || o >= FLOOR_O) {
+        if (!stays || o >= floor[i]) {
           marks.r[k] = r;
           marks.o[k] = o;
         } else {
-          // Past the moment its fade meets the floor, the mark shrinks to the floor's size.
-          const s = Math.min(1, (a - SETTLE_A) / (1 - SETTLE_A));
-          const from = grow ? r0[i] * (1 + GROW * SETTLE_A) : r0[i];
+          // Past the age at which its fade meets its floor, the mark shrinks to the floor's size.
+          const settle = Math.sqrt(1 - floor[i]);
+          const s = Math.min(1, (a - settle) / (1 - settle));
+          const from = grow ? r0[i] * (1 + GROW * settle) : r0[i];
           marks.r[k] = from + (r0[i] * FLOOR_R - from) * s;
-          marks.o[k] = FLOOR_O;
+          marks.o[k] = floor[i];
         }
       }
       marks.n = count;

@@ -1,7 +1,7 @@
 // The ground: state hazard zones under the buildings, the hatch for ground the state has
 // not mapped, the fault traces, and the mask over everything outside the county. Colors
 // come from era.js; the look is docs/design.md section 6. One set of layers serves every zoom.
-import { ZONES, HATCH, MAP } from "./era.js";
+import { ZONES, HATCH, STIPPLE, MAP } from "./era.js";
 import { addGeoJSONSource, pmtilesSource } from "./tiles.js";
 
 const SOURCE = "zones";
@@ -18,19 +18,42 @@ const SWITCHED = ZONES.filter((zone) => zone.fill); // liq, sl, ap: the zones wi
 const NOEVAL = ZONES.find((zone) => !zone.fill);
 const FILL_ORDER = ["ap", "liq", "sl"]; // bottom to top: the gray fault-zone wash lies under the two colors
 const HATCH_LAYER = "zone-ne-hatch";
-const FAULT_LAYERS = { ap: ["faults", "faults-inferred"] }; // the traces follow the Fault zone switch
+const HATCH_OPACITY = 0.8;
+// Liquefaction carries a stipple over its fill, so it never reads as water or as an era: light
+// dots over the dark cells, dark dots over the light ground of building zoom, swapping at
+// STIPPLE_SWAP (midway through the cells fading out).
+const STIPPLE_LAYER = "zone-liq-stipple";
+const STIPPLE_SWAP = 14.3;
+// Pattern layers drawn right above a zone's fill.
+const OVERLAY = { liq: { id: STIPPLE_LAYER, pattern: ["step", ["zoom"], STIPPLE.light.id, STIPPLE_SWAP, STIPPLE.dark.id] } };
+// The fault traces (inferred ones on their own layer: a dash cannot vary by feature), and a
+// ground-colored casing under them so they read over the dark era cells.
+const FAULTS = { traces: "faults", inferred: "faults-inferred", casing: "faults-casing" };
+// Solid ground-colored lines under a zone's outline, for the same reason.
+const LINE_CASING = { ap: { id: "zone-ap-casing", width: 3.25, opacity: 0.85 } };
+// Layers that follow a zone's switch besides its fill and outline.
+const EXTRA_LAYERS = {
+  liq: [STIPPLE_LAYER],
+  ap: [LINE_CASING.ap.id, FAULTS.casing, FAULTS.traces, FAULTS.inferred],
+};
 // Fill opacity by zoom, thinner at county zoom so the era cells stay the loudest thing; from
 // FULL_AT on, each zone is at its ZONES opacity (the key swatches and CSS tokens use that one).
 const FULL_AT = 14;
-const FILL_STOPS = { liq: [[9, 0.28], [12, 0.3]], sl: [[9, 0.2], [12, 0.34]] };
+const FILL_STOPS = { liq: [[9, 0.3], [12, 0.3]], sl: [[9, 0.2], [12, 0.34]] };
 // The zoom each outline fades in at. Landslide zones are thousands of slivers on every
 // slope: outlined from farther out they turn to mud, and are most of the frame's cost.
 // Liquefaction zones are a few hundred broad areas, outlined from county zoom: over the dark
 // era cells a tint alone does not read, so the edge carries them there.
 const LINE_FROM = { liq: 8, sl: 13, ap: 8 };
+// The source layer an outline is drawn from when it is not the zone's polygons: the
+// liquefaction polygons are cut along the state's quadrangle sheets, so outlining them draws
+// straight seams across each zone; `liq-edge` is the same edges with those seams removed.
+const LINE_LAYER = { liq: "liq-edge" };
+const LINE_WIDTH = { ap: 1.25 };
+const LINE_DASH = { ap: [3, 2] };
 // Over the dark cells (below BUILDING zoom) an outline needs a light color; over the light
 // ground of building zoom, the zone's own dark line.
-const LINE_LIGHT = { liq: "#6fd3e6" };
+const LINE_LIGHT = { liq: "#f6a9d8" };
 const CELLS_GONE = 14.6;
 // The mask over the rest of the world: the county line is drawn from a three-mile-offshore
 // boundary that is only right at county zoom, so the mask is gone by MASK_GONE.
@@ -61,10 +84,29 @@ function hatchImage({ size, width, color }, ratio = 2) {
   return g.getImageData(0, 0, size * ratio, size * ratio);
 }
 
-function addHatch(gl) {
-  const add = () => gl.hasImage(HATCH.id) || gl.addImage(HATCH.id, hatchImage(HATCH), { pixelRatio: 2 });
-  add();
-  gl.on("styleimagemissing", (e) => e.id === HATCH.id && add());
+// Dots on a square tile, drawn at `ratio` for a sharp pattern on high-density screens.
+function stippleImage({ size, dots }, { r, color, alpha }, ratio = 2) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = size * ratio;
+  const g = canvas.getContext("2d");
+  g.scale(ratio, ratio);
+  g.fillStyle = color;
+  g.globalAlpha = alpha;
+  for (const [x, y] of dots) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); }
+  return g.getImageData(0, 0, size * ratio, size * ratio);
+}
+
+// Every fill pattern the zone layers use, by image id.
+const PATTERNS = {
+  [HATCH.id]: () => hatchImage(HATCH),
+  [STIPPLE.light.id]: () => stippleImage(STIPPLE, STIPPLE.light),
+  [STIPPLE.dark.id]: () => stippleImage(STIPPLE, STIPPLE.dark),
+};
+
+function addPatterns(gl) {
+  const add = (id) => PATTERNS[id] && !gl.hasImage(id) && gl.addImage(id, PATTERNS[id](), { pixelRatio: 2 });
+  Object.keys(PATTERNS).forEach(add);
+  gl.on("styleimagemissing", (e) => add(e.id));
 }
 
 // Every zone layer and the outside mask go in under `before` (the first water layer), so the
@@ -72,39 +114,48 @@ function addHatch(gl) {
 // first label). The mask (from `outsideUrl`, optional) lies over every zone layer.
 export function addZoneLayers(gl, { url, outsideUrl, before, beforeLabels }) {
   gl.addSource(SOURCE, { type: "vector", url: pmtilesSource(url), attribution: ATTRIBUTION });
-  addHatch(gl);
+  addPatterns(gl);
   const layer = (spec, at = before) => gl.addLayer({ source: SOURCE, ...spec }, at);
 
   for (const zone of FILL_ORDER.map((key) => SWITCHED.find((z) => z.key === key))) {
     layer({ id: fillId(zone), type: "fill", "source-layer": zone.layer,
       paint: { "fill-color": zone.fill, "fill-opacity": fillOpacity(zone), "fill-antialias": false } });
+    const overlay = OVERLAY[zone.key];
+    if (overlay) layer({ id: overlay.id, type: "fill", "source-layer": zone.layer, paint: { "fill-pattern": overlay.pattern } });
   }
   layer({ id: HATCH_LAYER, type: "fill", "source-layer": NOEVAL.layer,
-    paint: { "fill-pattern": HATCH.id, "fill-opacity": 0.55 } });
+    paint: { "fill-pattern": HATCH.id, "fill-opacity": HATCH_OPACITY } });
   for (const zone of SWITCHED) {
-    const dashed = zone.key === "ap";
     const from = LINE_FROM[zone.key];
-    layer({ id: lineId(zone), type: "line", "source-layer": zone.layer, minzoom: from,
+    const sourceLayer = LINE_LAYER[zone.key] ?? zone.layer;
+    const casing = LINE_CASING[zone.key];
+    if (casing) layer({ id: casing.id, type: "line", "source-layer": sourceLayer, minzoom: from,
+      layout: { "line-join": "round" },
+      paint: { "line-color": MAP.ground, "line-width": casing.width, "line-opacity": byZoom([[from, 0], [from + 0.5, casing.opacity]]) } });
+    layer({ id: lineId(zone), type: "line", "source-layer": sourceLayer, minzoom: from,
       paint: { "line-color": LINE_LIGHT[zone.key] ? byZoom([[FULL_AT, LINE_LIGHT[zone.key]], [CELLS_GONE, zone.line]]) : zone.line,
-        "line-width": dashed ? 1 : 1.25,
+        "line-width": LINE_WIDTH[zone.key] ?? 1.25,
         "line-opacity": byZoom([[from, 0], [from + 0.5, 1]]),
-        ...(dashed && { "line-dasharray": [3, 2] }) } });
+        ...(LINE_DASH[zone.key] && { "line-dasharray": LINE_DASH[zone.key] }) } });
   }
   if (outsideUrl) addOutside(gl, outsideUrl, before);
 
-  // Inferred traces are dashed (their own layer: a dash cannot vary by feature); older
-  // Quaternary traces are at half opacity.
+  // Older Quaternary traces are at lower opacity, casing and line alike.
+  const older = (old, young) => ["case", [">=", ["coalesce", ["get", "age"], 0], 2], old, young];
+  layer({ id: FAULTS.casing, type: "line", "source-layer": "faults",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": MAP.ground, "line-width": byZoom([[8, 2.6], [12, 3], [16, 3.6]]), "line-opacity": older(0.4, 0.75) } },
+  beforeLabels);
   const fault = (id, filter, dash) => layer({ id, type: "line", "source-layer": "faults", filter,
     layout: { "line-cap": dash ? "butt" : "round", "line-join": "round" },
     paint: {
       "line-color": MAP.ink,
       "line-width": byZoom([[8, 0.6], [12, 1], [16, 1.6]]),
-      "line-opacity": ["case", [">=", ["coalesce", ["get", "age"], 0], 2], 0.5, 1],
+      "line-opacity": older(0.5, 1),
       ...(dash && { "line-dasharray": dash }),
     } }, beforeLabels);
-  const [traces, inferred] = FAULT_LAYERS.ap;
-  fault(traces, ["!=", ["get", "inf"], 1]);
-  fault(inferred, ["==", ["get", "inf"], 1], [4, 3]);
+  fault(FAULTS.traces, ["!=", ["get", "inf"], 1]);
+  fault(FAULTS.inferred, ["==", ["get", "inf"], 1], [4, 3]);
 }
 
 // Everything outside the county, in the ground color: the zones stop at the county line,
@@ -119,13 +170,13 @@ function addOutside(gl, url, before) {
     paint: { "line-color": MAP.ink, "line-width": 1, "line-opacity": fade(MASK.line) } }, before);
 }
 
-// Shows the zones whose switch is on, and the fault traces with the fault zones. The hatch
-// has no switch: unmapped ground always shows.
+// Shows the zones whose switch is on, with their EXTRA_LAYERS (the stipple, the casings and the
+// fault traces). The hatch has no switch: unmapped ground always shows.
 export function showZones(gl, on) {
   const show = (id, visible) => gl.setLayoutProperty(id, "visibility", visible ? "visible" : "none");
   for (const zone of SWITCHED) {
     show(fillId(zone), !!on[zone.key]);
     show(lineId(zone), !!on[zone.key]);
-    for (const id of FAULT_LAYERS[zone.key] ?? []) show(id, !!on[zone.key]);
+    for (const id of EXTRA_LAYERS[zone.key] ?? []) show(id, !!on[zone.key]);
   }
 }

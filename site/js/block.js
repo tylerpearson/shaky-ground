@@ -13,6 +13,7 @@ let ticket = 0; // bumped on every open and close, so a slow block load cannot r
 let opener = null; // where focus was when the drawer opened
 let openedByKey = false; // the drawer was opened from the keyboard
 let lastInput = null; // "key" or "pointer": how the reader last acted
+const places = new Map(); // building id -> { addr, city } a record of it arrived with
 
 export function initBlock(context) {
   ctx = context;
@@ -72,6 +73,7 @@ export async function openBlock(key, { focus = null } = {}) {
 export function openBuilding(building) {
   const { map, state } = ctx;
   const mine = ++ticket;
+  building = withPlace(building);
   const draw = (record, { focus }) => {
     const card = renderCard(record);
     show("card", h("div", { class: "card-panel" }, card, closeButton(close)), record.addr ?? "Building");
@@ -120,6 +122,15 @@ function show(view, node, label) {
     openedByKey = lastInput === "key";
   }
   drawer.open(view, node, { label });
+}
+
+// The record with the address and city an earlier record of the same building carried: a
+// search hit has the city, the map tiles that a URL reopens it from do not.
+function withPlace(building) {
+  const known = places.get(building.id);
+  const record = { ...building, addr: building.addr ?? known?.addr, city: building.city ?? known?.city };
+  if (record.addr != null || record.city != null) places.set(building.id, { addr: record.addr, city: record.city });
+  return record;
 }
 
 // The record with the height and units the loaded tiles know and the record does not.

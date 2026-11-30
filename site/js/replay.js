@@ -3,6 +3,7 @@
 // Interface: docs/site-modules.md. Spec: docs/design.md section 7.
 import { createCatalog } from "./quakes.js";
 import { createTimeline, minuteText, dayText } from "./timeline.js";
+import { phone } from "./screen.js";
 
 const YEAR = 365.25 * 86400;
 const DAY = 86400;
@@ -24,10 +25,14 @@ const NORMAL = {
 
 // Hand-known: the one quake the page names.
 const NORTHRIDGE_WINDOW = { start: Date.UTC(1994, 0, 17, 8) / 1000, end: Date.UTC(1994, 1, 1, 8) / 1000 }; // Jan 17-31
+const inNorthridge = (t) => t >= NORTHRIDGE_WINDOW.start && t <= NORTHRIDGE_WINDOW.end;
 const NORTHRIDGE = {
   mainshock: Date.UTC(1994, 0, 17, 12, 30, 55) / 1000, // 4:30:55 am Pacific
   hold: 600, // ms the clock rests on the mainshock (not under reduced motion)
+  // The valley and its aftershocks. The phone's map is narrow: it stands further back, so
+  // the first day's marks have the hills around them instead of filling the map.
   camera: { center: [-118.537, 34.213], zoom: 10.5 },
+  phoneZoom: 9.7,
   flight: 1800,
   mode: {
     speed: 12 * 3600, // the mainshock to the end of Jan 31 in 30 seconds
@@ -68,7 +73,11 @@ export function initReplay({ map, root, data, state, bus }) {
     onNorthridge: () => (mode === NORTHRIDGE.mode ? leaveNorthridge() : northridge()),
     describe,
   });
-  timeline.setTime(t);
+  // A link into Northridge mode reopens it where it rests, under the camera the link names.
+  const opened = state.get();
+  if (opened.northridge && inNorthridge(t) && opened.block == null) setMode(NORTHRIDGE.mode);
+  else if (opened.northridge) state.set({ northridge: false });
+  timeline.setTime(t, mode);
 
   data.quakes().then((json) => {
     catalog = createCatalog(json);
@@ -83,13 +92,25 @@ export function initReplay({ map, root, data, state, bus }) {
 
   document.addEventListener("visibilitychange", () => document.hidden && playing && pause());
 
-  // Back and forward re-apply the URL: follow a resting playhead moved from outside.
+  // Back and forward re-apply the URL: follow the mode it names and a resting playhead moved
+  // from outside. A block opening ends Northridge (the camera goes to the block); the URL
+  // may name the mode before its block closes, and the mode then waits for the close.
   state.subscribe((next, prev) => {
-    if (playing || Object.is(next.t, prev.t)) return;
+    if (mode === NORTHRIDGE.mode && next.block != null && !Object.is(next.block, prev.block)) {
+      leaveNorthridge();
+      return;
+    }
+    const named = !!next.northridge && next.block == null;
+    if (playing && named === (mode === NORTHRIDGE.mode)) return; // the running clock owns t
     const to = clamp(next.t ?? START);
-    if (to === t) return;
+    if (next.northridge && !inNorthridge(to)) {
+      state.set({ northridge: false }); // a playhead outside the window ends the mode; that call follows it
+      return;
+    }
+    const want = named ? NORTHRIDGE.mode : NORMAL;
+    if (want === mode && to === t) return;
+    setMode(want); // stops a running clock when the mode changes
     t = to;
-    if (t < mode.window.start || t > mode.window.end) setMode(NORMAL);
     draw();
   });
 
@@ -133,14 +154,20 @@ export function initReplay({ map, root, data, state, bus }) {
   }
 
   // ---------- modes ----------
-  // Leaving a mode clears its marks and contours; the next draw paints the new mode's.
+  // Leaving a mode stops its clock and clears its marks and contours; the next draw paints
+  // the new mode's. The store (and so the URL) names the mode.
   function setMode(next) {
     if (next === mode) return;
+    if (playing) {
+      stop();
+      show(false);
+    }
     mode = next;
     clearMarks();
     syncShaking();
     timeline.setWindow(next.window);
     timeline.setChip(next === NORTHRIDGE.mode);
+    state.set({ northridge: next === NORTHRIDGE.mode });
   }
 
   // ---------- transport ----------
@@ -204,13 +231,16 @@ export function initReplay({ map, root, data, state, bus }) {
     stop();
     bus.emit("deselect"); // the block panel would cover the valley
     t = NORTHRIDGE.mode.from;
-    setMode(NORTHRIDGE.mode);
+    // The playhead first, then the mode: the store never names Northridge with a playhead
+    // outside its window (the subscriber above ends the mode when it does).
+    state.set({ t });
+    setMode(NORTHRIDGE.mode); // the URL names the mode while it plays
     flying = true;
     draw();
     show(true);
     timeline.announce("Northridge, January 17, 1994");
     const id = run;
-    await map.flyTo(NORTHRIDGE.camera, { duration: NORTHRIDGE.flight });
+    await map.flyTo(northridgeCamera(), { duration: NORTHRIDGE.flight });
     if (id !== run) return;
     flying = false;
     start();
@@ -232,3 +262,4 @@ export function initReplay({ map, root, data, state, bus }) {
 }
 
 const clamp = (t) => Math.min(END, Math.max(START, t));
+const northridgeCamera = () => (phone.matches ? { ...NORTHRIDGE.camera, zoom: NORTHRIDGE.phoneZoom } : NORTHRIDGE.camera);

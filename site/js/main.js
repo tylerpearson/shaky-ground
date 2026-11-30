@@ -3,7 +3,7 @@
 // an open panel, and how the URL restores a view, on load and on Back and Forward.
 // Interfaces: docs/site-modules.md.
 import { createBus } from "./bus.js";
-import { changed, createStore, parseHash, syncHash } from "./state.js";
+import { changed, createStore, formatCamera, parseHash, syncHash } from "./state.js";
 import { loadData, TILES } from "./data.js";
 import { createMapView } from "./map.js";
 import { createDrawer } from "./drawer.js";
@@ -23,6 +23,7 @@ const DEFAULTS = {
   building: null,
   t: null,
   playing: false,
+  northridge: false,
 };
 const $ = (selector) => document.querySelector(selector);
 
@@ -39,6 +40,7 @@ async function start() {
   const url = parseHash(location.hash);
   const state = createStore({
     ...DEFAULTS, camera: url.camera ?? null, ...(url.zones && { zones: url.zones }), ...(url.t != null && { t: url.t }),
+    northridge: !!url.northridge,
   });
   const bus = createBus();
   const drawer = createDrawer($("#drawer"), { frame: $(".map-frame") });
@@ -55,7 +57,9 @@ async function start() {
   map.render(state.get());
   state.subscribe((s) => map.render(s));
   map.on("camera", (camera) => state.set({ camera }));
-  const hash = syncHash(state, DEFAULTS);
+  // The hash the page last applied or wrote itself; see follow below.
+  let applied = location.hash;
+  const hash = syncHash(state, DEFAULTS, { onWrite: (written) => (applied = written) });
 
   renderKey($("#key"), state);
   renderRamp($("#map-ramp"));
@@ -97,8 +101,14 @@ async function start() {
   initReplay({ map, root: $("#band"), data, state, bus });
 
   // The URL is navigable: Back and Forward (and an edited hash) re-apply it. A traversal
-  // may fire both events; applying the same hash twice changes nothing.
-  const follow = () => hash.quietly(() => applyUrl(parseHash(location.hash), { map, state }));
+  // fires both popstate and hashchange, and applying the hash a second time would snap the
+  // camera back and cancel the flight the first started, so a hash is applied once: only
+  // when it differs from the one the page last applied or wrote.
+  const follow = () => {
+    if (location.hash === applied) return;
+    applied = location.hash;
+    hash.quietly(() => applyUrl(parseHash(applied), { map, state }));
+  };
   addEventListener("popstate", follow);
   addEventListener("hashchange", follow);
   hash.quietly(() => restoreSelection(url, map));
@@ -145,11 +155,13 @@ async function restoreSelection({ block, building }, map) {
   return !!found;
 }
 
-// A hash reached by Back, Forward or an edit: the camera jumps, the zones and the playhead
-// follow, and the drawer opens, changes or closes to match.
+// A hash reached by Back, Forward or an edit: the camera jumps (when the URL names a view
+// other than the one shown), the zones, the playhead and the Northridge mode follow, and the
+// drawer opens, changes or closes to match.
 async function applyUrl(url, { map, state }) {
-  if (url.camera) map.flyTo(url.camera, { duration: 0 });
-  state.set({ zones: url.zones ?? DEFAULTS.zones, t: url.t ?? null });
+  const here = state.get().camera;
+  if (url.camera && (!here || formatCamera(url.camera) !== formatCamera(here))) map.flyTo(url.camera, { duration: 0 });
+  state.set({ zones: url.zones ?? DEFAULTS.zones, t: url.t ?? null, northridge: !!url.northridge });
   const { block, building } = state.get();
   if ((url.block ?? null) === block && (url.building ?? null) === building) return;
   if (!(await restoreSelection(url, map))) close();

@@ -3,6 +3,8 @@
 Reads data/raw/zones/* (pipeline/fetch_zones.py) and writes, one GeoJSON Feature per line,
 data/build/zones/:
   liq.ndjson     liquefaction zones           props: q (quad name)
+  liq-edge.ndjson  the liquefaction outline: LineStrings of the liq rings less map-sheet seams
+                 (below); no props
   slide.ndjson   landslide zones              props: q
   ap.ndjson      Alquist-Priolo fault zones   props: q
   noeval.ndjson  7.5' quads not evaluated for liquefaction/landslide   props: code, q (when known)
@@ -27,6 +29,13 @@ when unspecified; inf 1 when the trace is inferred or approximately located.
 Zone polygons are lightly simplified (Douglas-Peucker, ~1 m) for tiles only; flags use the
 raw polygons.
 
+liq-edge: the state releases liquefaction zones one 7.5' map sheet at a time, so a zone that
+crosses a sheet edge is two polygons, and stroking liq's rings draws the sheet edge straight
+through the zone. liq-edge is those rings (outer and holes, simplified) split wherever a
+segment is a seam (an axis-aligned segment on the sheet grid; see seam_axis()), one LineString
+per remaining run; a ring with no seam stays closed. The map draws the liquefaction outline
+from it and the fill from liq.
+
 Python API (for join.py):
     idx = zones.load_zone_index()          # ~4 s, ~190 MB; reads data/raw/zones
     mask = idx.flags(lon, lat)             # int: OR of config.LIQ | SLIDE | AP | NOEVAL
@@ -37,6 +46,7 @@ entirely (no polygon edge enters it); only cells crossed by an edge fall back to
 even-odd ray cast against that polygon's edges in the cell's latitude band.
 
 Usage: python3 -I pipeline/zones.py [--limit-bbox=W,S,E,N]
+       (writes all six layers and outside.json; prints feature counts)
 """
 import json
 import math
@@ -58,6 +68,23 @@ SHZ_TYPES = ("all", "ll")
 SIMPLIFY = 1e-5       # Douglas-Peucker tolerance in degrees for tile output
 FAULT_PAD = 0.05      # fault traces are cut to COUNTY_BBOX grown by this many degrees
 OUTSIDE = config.SITE_DATA / "outside.json"
+M_PER_DEG = math.pi * 6371008.8 / 180   # metres per degree of latitude (mean earth radius)
+
+# A seam is a liquefaction ring segment that is only the edge of a map sheet, not a zone
+# boundary: the state's sheets cut a zone that crosses one into two polygons along the 7.5'
+# grid. Measured on the county's liq rings (10,561 km of them), 542 km of axis-aligned
+# segments sit on that grid in two tight clusters: 320 km on meridians, 83-89 m WEST of the
+# nominal 0.125-degree longitudes (NAD27 sheet corners in NAD83 data), and 222 km on
+# parallels, 1-6 m NORTH of the nominal latitudes; no other offset gathers more than 3 km.
+# A segment is a seam when it is at least SEAM_MIN_M long, its ends differ by under
+# SEAM_SKEW_M across its axis, and both ends lie in the seam band of the same grid line.
+# Where a zone stops at a sheet whose neighbour was not evaluated, that straight edge is a
+# seam too and is not drawn: it is a sheet edge, not a zone boundary; the fill still ends
+# there against the not-evaluated hatch.
+SEAM_SKEW_M = 3.0
+SEAM_MIN_M = 5.0
+SEAM_LON_BAND_M = (-92.5, -72.5)   # offset from the nominal meridian, metres east
+SEAM_LAT_BAND_M = (-5.0, 10.0)     # offset from the nominal parallel, metres north
 WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]  # counterclockwise
 
 LAYER_BITS = (("liq", config.LIQ), ("slide", config.SLIDE), ("ap", config.AP))
@@ -232,6 +259,63 @@ def zone_features(name, clip):
             yield {"type": "Feature", "properties": {"q": q} if q else {}, "geometry": simplify_polygon(g)}
 
 
+# ---------- liquefaction outline without sheet seams ----------
+
+def grid_line(v, m_per_deg, band):
+    """Index of the QUAD grid line whose seam band (metres from the nominal line) holds
+    coordinate `v`, or None."""
+    line = round(v / QUAD)
+    off = (v - line * QUAD) * m_per_deg
+    return line if band[0] <= off <= band[1] else None
+
+
+def seam_axis(p, q):
+    """'lon' or 'lat' when segment p-q is a sheet seam along a meridian or a parallel, else None."""
+    mx = M_PER_DEG * math.cos(math.radians((p[1] + q[1]) / 2))
+    dx, dy = abs(q[0] - p[0]) * mx, abs(q[1] - p[1]) * M_PER_DEG
+    if dx < SEAM_SKEW_M and dy >= SEAM_MIN_M:
+        a = grid_line(p[0], mx, SEAM_LON_BAND_M)
+        if a is not None and a == grid_line(q[0], mx, SEAM_LON_BAND_M):
+            return "lon"
+    if dy < SEAM_SKEW_M and dx >= SEAM_MIN_M:
+        a = grid_line(p[1], M_PER_DEG, SEAM_LAT_BAND_M)
+        if a is not None and a == grid_line(q[1], M_PER_DEG, SEAM_LAT_BAND_M):
+            return "lat"
+    return None
+
+
+def seam_free_runs(ring):
+    """A closed ring split at its seams: the ring itself when it has none, else the runs
+    between seams (the run crossing the ring's start joined), each of at least 2 points."""
+    nseg = len(ring) - 1
+    seams = sorted(i for i in range(nseg) if seam_axis(ring[i], ring[i + 1]))
+    is_seam = set(seams)
+    if not seams:
+        return [ring]
+    runs, cur = [], []
+    for k in range(1, nseg + 1):        # start just after a seam, so no run wraps
+        i = (seams[0] + k) % nseg
+        if i in is_seam:
+            if len(cur) >= 2:
+                runs.append(cur)
+            cur = []
+        else:
+            cur = cur or [ring[i]]
+            cur.append(ring[i + 1])
+    if len(cur) >= 2:
+        runs.append(cur)
+    return runs
+
+
+def liq_edge_features(clip):
+    for f in zone_features("liq", clip):
+        for poly in geo.rings_of(f["geometry"]):
+            for ring in poly:
+                for run in seam_free_runs(ring):
+                    yield {"type": "Feature", "properties": {},
+                           "geometry": {"type": "LineString", "coordinates": run}}
+
+
 AGE = {"historic": 0, "latest Quaternary": 1, "late Quaternary": 2, "undifferentiated Quaternary": 3}
 SLIP = {"Greater than 5.0 mm/yr": 0, "Between 1.0 and 5.0 mm/yr": 1, "1-5": 1,
         "Between 0.2 and 1.0 mm/yr": 2, "0.2-1.0": 2, "Less than 0.2 mm/yr": 3, "<0.2": 3}
@@ -378,7 +462,8 @@ def write_outside():
 
 
 def main(clip=config.COUNTY_BBOX):
-    for name, feats in (("liq", zone_features("liq", clip)), ("slide", zone_features("slide", clip)),
+    for name, feats in (("liq", zone_features("liq", clip)), ("liq-edge", liq_edge_features(clip)),
+                        ("slide", zone_features("slide", clip)),
                         ("ap", zone_features("ap", clip)), ("faults", fault_features(clip)),
                         ("noeval", noeval_features(clip))):
         t = time.time()

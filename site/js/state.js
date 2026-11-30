@@ -6,6 +6,7 @@
 //   building  selected building id, or null
 //   t         where the replay playhead rests, epoch seconds, or null for the start
 //   playing   the replay is running
+//   northridge  the replay is in its Northridge mode
 // Who writes which key is in docs/site-modules.md.
 export function createStore(initial) {
   let state = { ...initial };
@@ -30,7 +31,7 @@ export function createStore(initial) {
 export const changed = (state, prev, ...keys) => !prev || keys.some((k) => !Object.is(state[k], prev[k]));
 
 // ---------- URL hash ----------
-// #map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>
+// #map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>&replay=northridge
 // Every part is optional. parseHash returns only the keys the hash names, so the caller's
 // defaults fill the rest.
 const ZONE_KEYS = ["liq", "sl", "ap"];
@@ -42,7 +43,7 @@ function parseCamera(text) {
   return ok ? { center: [lon, lat], zoom, bearing, pitch } : null;
 }
 
-const formatCamera = ({ center, zoom, bearing, pitch }) =>
+export const formatCamera = ({ center, zoom, bearing, pitch }) =>
   [round(zoom, 2), round(center[1], 5), round(center[0], 5), round(bearing, 1), round(pitch, 1)].join("/");
 
 export function parseHash(hash) {
@@ -59,6 +60,7 @@ export function parseHash(hash) {
   if (params.get("b") && Number.isInteger(building)) out.building = building;
   const t = Number(params.get("t"));
   if (params.get("t") && Number.isFinite(t)) out.t = t;
+  if (params.get("replay") === "northridge") out.northridge = true;
   return out;
 }
 
@@ -71,20 +73,23 @@ export function formatHash(state, defaults = {}) {
   if (state.block) parts.push(`block=${encodeURIComponent(state.block)}`);
   if (state.building != null) parts.push(`b=${state.building}`);
   if (state.t != null) parts.push(`t=${Math.round(state.t)}`);
+  if (state.northridge) parts.push("replay=northridge");
   return parts.length ? `#${parts.join("&")}` : "";
 }
 
 // A change that should get its own history entry, so Back undoes it: a different block,
-// or a different card (a building with no block). Camera, zones, time and picks inside the
-// open block only update the current entry.
+// or a different card (a building with no block). Camera, zones, time, the Northridge mode
+// and picks inside the open block only update the current entry.
 const navigates = (state, prev) =>
   changed(state, prev, "block") || (state.block == null && changed(state, prev, "building"));
 
 // Keeps the address bar in step with the store: history.pushState for a change that
 // navigates, history.replaceState for the rest. Returns { quietly(fn) }: what `fn` (awaited)
 // changes came from the URL itself, so it adds no history; the hash is then written once,
-// which drops anything in it that named nothing.
-export function syncHash(store, defaults) {
+// which drops anything in it that named nothing. onWrite(hash) is called after each write
+// with the hash now in the address bar, so the caller can tell its own writes from the
+// reader's.
+export function syncHash(store, defaults, { onWrite } = {}) {
   let timer = null;
   let push = false;
   let quiet = 0;
@@ -95,9 +100,10 @@ export function syncHash(store, defaults) {
     const url = hash || location.pathname + location.search;
     if (hash !== location.hash) (push ? history.pushState : history.replaceState).call(history, null, "", url);
     push = false;
+    onWrite?.(location.hash);
   };
   store.subscribe((state, prev) => {
-    if (!changed(state, prev, "camera", "zones", "block", "building", "t")) return;
+    if (!changed(state, prev, "camera", "zones", "block", "building", "t", "northridge")) return;
     if (quiet) return;
     if (navigates(state, prev)) push = true;
     timer ??= setTimeout(write, 200); // Safari throttles replaceState; a drag ends in one write

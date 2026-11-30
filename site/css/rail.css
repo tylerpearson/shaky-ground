@@ -92,7 +92,7 @@ th[aria-sort="ascending"] .sort::after { border-top: 0; border-bottom: 4px solid
 .rail-foot a { color: var(--ink); font-weight: 600; }
 
 /* Phone: 44px targets from padding, not bigger type. */
-@media (max-width: 820px) {
+@media (max-width: 820px), (max-height: 520px) {
   .place-more { min-height: 44px; }
   .sort::before { content: ""; position: absolute; inset: -10px 0; } /* a 24px header, a 44px target */
   .milestones a, .rail-foot a { display: inline-block; padding: 14px 0; margin: -14px 0; }

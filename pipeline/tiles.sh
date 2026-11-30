@@ -7,15 +7,22 @@
 #   site/data/buildings/index.json       which regional archives exist
 #   site/data/cells.pmtiles              z8-13 grid cells, layer "cells" (each cell carries its
 #                                        own zoom range: ~1 km at z8-9, ~250 m at z10-13)
-#   site/data/zones.pmtiles              z8-13 layers liq, slide, ap, noeval, faults; the map
-#                                        overzooms z13 (full detail) beyond it
+#   site/data/zones.pmtiles              z8-13 layers liq, liq-edge (the liquefaction outline
+#                                        without map-sheet seams), slide, ap, noeval, faults;
+#                                        the map overzooms z13 (full detail) beyond it
 #                                        (skipped, with a warning, when data/build/zones is missing)
-# Every archive's metadata is then stripped of local paths (pipeline/tile_metadata.py).
-# Every archive must stay under 90 MB and site/ under 1 GB. Needs tippecanoe and pmtiles
-# (with the `edit` subcommand).
-# Usage: pipeline/tiles.sh
+# The metadata of every archive built is then stripped of local paths
+# (pipeline/tile_metadata.py). Every archive must stay under 90 MB and site/ under 1 GB.
+# Needs tippecanoe and pmtiles (with the `edit` subcommand).
+# Usage: pipeline/tiles.sh [all|cells|zones|buildings]   (default all; one target skips the
+#        others, e.g. `zones` rebuilds zones.pmtiles without the long buildings step)
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+usage() { echo "usage: pipeline/tiles.sh [all|cells|zones|buildings]" >&2; exit 2; }
+(( $# <= 1 )) || usage
+TARGET=${1:-all}
+case "$TARGET" in all|cells|zones|buildings) ;; *) usage ;; esac
 
 BUILD=data/build
 OUT=site/data
@@ -50,48 +57,66 @@ check_size() {
   fi
 }
 
-echo "cells.pmtiles" >&2
-tippecanoe --output="$OUT/cells.pmtiles" --force --quiet --read-parallel \
-  --layer=cells --minimum-zoom=8 --maximum-zoom=13 "${KEEP_ALL[@]}" --no-tiny-polygon-reduction \
-  "$BUILD/cells.ndjson"
-check_size "$OUT/cells.pmtiles"
+archives=()   # what this run built, for the metadata scrub
 
-if [[ -d "$BUILD/zones" ]]; then
-  echo "zones.pmtiles" >&2
-  layers=()
-  for name in liq slide ap noeval faults; do
-    layers+=(--named-layer="$name:$BUILD/zones/$name.ndjson")
+build_cells() {
+  echo "cells.pmtiles" >&2
+  tippecanoe --output="$OUT/cells.pmtiles" --force --quiet --read-parallel \
+    --layer=cells --minimum-zoom=8 --maximum-zoom=13 "${KEEP_ALL[@]}" --no-tiny-polygon-reduction \
+    "$BUILD/cells.ndjson"
+  check_size "$OUT/cells.pmtiles"
+  archives+=("$OUT/cells.pmtiles")
+}
+
+build_zones() {
+  if [[ -d "$BUILD/zones" ]]; then
+    echo "zones.pmtiles" >&2
+    local name layers=()
+    for name in liq liq-edge slide ap noeval faults; do
+      layers+=(--named-layer="$name:$BUILD/zones/$name.ndjson")
+    done
+    tippecanoe --output="$OUT/zones.pmtiles" --force --quiet --read-parallel \
+      --minimum-zoom=8 "${ZONE_DETAIL[@]}" "${KEEP_ALL[@]}" "${layers[@]}"
+    check_size "$OUT/zones.pmtiles"
+    archives+=("$OUT/zones.pmtiles")
+  else
+    echo "warning: $BUILD/zones missing (run pipeline/zones.py); zones.pmtiles skipped" >&2
+  fi
+}
+
+build_buildings() {
+  echo "buildings: tiling" >&2
+  tippecanoe --output="$TMP/buildings.mbtiles" --force --quiet --read-parallel \
+    --layer=buildings --minimum-zoom=14 --maximum-zoom=16 "${KEEP_ALL[@]}" \
+    --no-tiny-polygon-reduction --hilbert --exclude=a "${BUILDING_DETAIL[@]}" \
+    "$BUILD/buildings.ndjson"
+
+  echo "buildings: splitting by z10 region" >&2
+  python3 -I pipeline/split_tiles.py "$TMP/buildings.mbtiles" "$TMP/regions"
+  rm "$TMP/buildings.mbtiles"
+
+  rm -f "$OUT"/buildings/*.pmtiles "$OUT/buildings/index.json"
+  for src in "$TMP"/regions/*.mbtiles; do
+    dest="$OUT/buildings/$(basename "$src" .mbtiles).pmtiles"
+    pmtiles convert --quiet --tmpdir="$TMP" "$src" "$dest"
+    rm "$src"
+    check_size "$dest"
   done
-  tippecanoe --output="$OUT/zones.pmtiles" --force --quiet --read-parallel \
-    --minimum-zoom=8 "${ZONE_DETAIL[@]}" "${KEEP_ALL[@]}" "${layers[@]}"
-  check_size "$OUT/zones.pmtiles"
-else
-  echo "warning: $BUILD/zones missing (run pipeline/zones.py); zones.pmtiles skipped" >&2
-fi
+  mv "$TMP/regions/index.json" "$OUT/buildings/index.json"
+  archives+=("$OUT"/buildings/*.pmtiles)
+}
 
-echo "buildings: tiling" >&2
-tippecanoe --output="$TMP/buildings.mbtiles" --force --quiet --read-parallel \
-  --layer=buildings --minimum-zoom=14 --maximum-zoom=16 "${KEEP_ALL[@]}" \
-  --no-tiny-polygon-reduction --hilbert --exclude=a "${BUILDING_DETAIL[@]}" \
-  "$BUILD/buildings.ndjson"
-
-echo "buildings: splitting by z10 region" >&2
-python3 -I pipeline/split_tiles.py "$TMP/buildings.mbtiles" "$TMP/regions"
-rm "$TMP/buildings.mbtiles"
-
-rm -f "$OUT"/buildings/*.pmtiles "$OUT/buildings/index.json"
-for src in "$TMP"/regions/*.mbtiles; do
-  dest="$OUT/buildings/$(basename "$src" .mbtiles).pmtiles"
-  pmtiles convert --quiet --tmpdir="$TMP" "$src" "$dest"
-  rm "$src"
-  check_size "$dest"
-done
-mv "$TMP/regions/index.json" "$OUT/buildings/index.json"
+case "$TARGET" in
+  all) build_cells; build_zones; build_buildings ;;
+  cells) build_cells ;;
+  zones) build_zones ;;
+  buildings) build_buildings ;;
+esac
 
 # tippecanoe records its command line and paths in the metadata; nothing published should carry them.
-archives=("$OUT/cells.pmtiles" "$OUT"/buildings/*.pmtiles)
-[[ -f "$OUT/zones.pmtiles" ]] && archives+=("$OUT/zones.pmtiles")
-python3 -I pipeline/tile_metadata.py "${archives[@]}"
+if (( ${#archives[@]} )); then
+  python3 -I pipeline/tile_metadata.py "${archives[@]}"
+fi
 
 total=$(du -sk site | cut -f1)
 if (( total * 1024 >= MAX_SITE_BYTES )); then
