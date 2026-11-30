@@ -1,0 +1,891 @@
+{
+ "built": "2026-11-30",
+ "buildings": 3113400,
+ "matched": 3080669,
+ "matchRate": 0.9895,
+ "yearAfterOutline": 6525,
+ "byEra": [
+  657919,
+  1742610,
+  384065,
+  167578,
+  31796
+ ],
+ "eraUnknown": 129432,
+ "zones": {
+  "liq": 1072177,
+  "sl": 41143,
+  "ap": 62778,
+  "ne": 7262
+ },
+ "eraZones": [
+  {
+   "era": 0,
+   "n": 657919,
+   "liq": 217457,
+   "sl": 3118,
+   "ap": 15120,
+   "ne": 366
+  },
+  {
+   "era": 1,
+   "n": 1742610,
+   "liq": 667393,
+   "sl": 15420,
+   "ap": 30882,
+   "ne": 1306
+  },
+  {
+   "era": 2,
+   "n": 384065,
+   "liq": 92040,
+   "sl": 8736,
+   "ap": 8940,
+   "ne": 1563
+  },
+  {
+   "era": 3,
+   "n": 167578,
+   "liq": 40263,
+   "sl": 10007,
+   "ap": 4194,
+   "ne": 854
+  },
+  {
+   "era": 4,
+   "n": 31796,
+   "liq": 10455,
+   "sl": 1427,
+   "ap": 739,
+   "ne": 20
+  }
+ ],
+ "headline": {
+  "pre1972": 2400529,
+  "pre1972Liq": 884850,
+  "share": 0.3686,
+  "dated": 2983968,
+  "pre1972Share": 0.8045,
+  "post1972": 583439,
+  "post1972Liq": 142758,
+  "postShare": 0.2447
+ },
+ "byCity": [
+  {
+   "city": "Los Angeles",
+   "n": 1084285,
+   "liq": 368474,
+   "sl": 20129,
+   "ap": 26523,
+   "ne": 0,
+   "pre1972": 907508
+  },
+  {
+   "city": "Unincorporated",
+   "n": 361982,
+   "liq": 103524,
+   "sl": 6391,
+   "ap": 7972,
+   "ne": 5648,
+   "pre1972": 262237
+  },
+  {
+   "city": "Long Beach",
+   "n": 136753,
+   "liq": 88113,
+   "sl": 6,
+   "ap": 1645,
+   "ne": 0,
+   "pre1972": 122935
+  },
+  {
+   "city": "Pasadena",
+   "n": 102401,
+   "liq": 3307,
+   "sl": 355,
+   "ap": 903,
+   "ne": 0,
+   "pre1972": 83976
+  },
+  {
+   "city": "Santa Clarita",
+   "n": 62861,
+   "liq": 27399,
+   "sl": 5806,
+   "ap": 380,
+   "ne": 0,
+   "pre1972": 16152
+  },
+  {
+   "city": "Glendale",
+   "n": 53951,
+   "liq": 8830,
+   "sl": 252,
+   "ap": 272,
+   "ne": 0,
+   "pre1972": 46431
+  },
+  {
+   "city": "Lancaster",
+   "n": 53360,
+   "liq": 222,
+   "sl": 2,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 16929
+  },
+  {
+   "city": "Palmdale",
+   "n": 48924,
+   "liq": 1428,
+   "sl": 6,
+   "ap": 2053,
+   "ne": 0,
+   "pre1972": 7992
+  },
+  {
+   "city": "Torrance",
+   "n": 47984,
+   "liq": 167,
+   "sl": 104,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 39209
+  },
+  {
+   "city": "Pomona",
+   "n": 42445,
+   "liq": 9248,
+   "sl": 128,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 32007
+  },
+  {
+   "city": "Burbank",
+   "n": 39572,
+   "liq": 25869,
+   "sl": 324,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 35835
+  },
+  {
+   "city": "Lakewood",
+   "n": 36553,
+   "liq": 31690,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 34925
+  },
+  {
+   "city": "Downey",
+   "n": 34998,
+   "liq": 34998,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 31386
+  },
+  {
+   "city": "Whittier",
+   "n": 33720,
+   "liq": 3676,
+   "sl": 105,
+   "ap": 30,
+   "ne": 0,
+   "pre1972": 30946
+  },
+  {
+   "city": "West Covina",
+   "n": 32379,
+   "liq": 3952,
+   "sl": 289,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 24662
+  },
+  {
+   "city": "Inglewood",
+   "n": 31233,
+   "liq": 179,
+   "sl": 0,
+   "ap": 2536,
+   "ne": 0,
+   "pre1972": 28729
+  },
+  {
+   "city": "Compton",
+   "n": 31074,
+   "liq": 26032,
+   "sl": 0,
+   "ap": 506,
+   "ne": 0,
+   "pre1972": 27929
+  },
+  {
+   "city": "Norwalk",
+   "n": 29965,
+   "liq": 29709,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 27604
+  },
+  {
+   "city": "Carson",
+   "n": 29472,
+   "liq": 10046,
+   "sl": 0,
+   "ap": 137,
+   "ne": 0,
+   "pre1972": 23358
+  },
+  {
+   "city": "El Monte",
+   "n": 28452,
+   "liq": 28452,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 23284
+  },
+  {
+   "city": "South Gate",
+   "n": 28430,
+   "liq": 28430,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 26985
+  },
+  {
+   "city": "Alhambra",
+   "n": 27441,
+   "liq": 0,
+   "sl": 95,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 24806
+  },
+  {
+   "city": "Santa Monica",
+   "n": 23301,
+   "liq": 497,
+   "sl": 23,
+   "ap": 3933,
+   "ne": 0,
+   "pre1972": 18587
+  },
+  {
+   "city": "Bellflower",
+   "n": 21536,
+   "liq": 21536,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 18349
+  },
+  {
+   "city": "Pico Rivera",
+   "n": 20706,
+   "liq": 20702,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 18300
+  },
+  {
+   "city": "Glendora",
+   "n": 20593,
+   "liq": 869,
+   "sl": 218,
+   "ap": 407,
+   "ne": 0,
+   "pre1972": 16332
+  },
+  {
+   "city": "Redondo Beach",
+   "n": 20590,
+   "liq": 50,
+   "sl": 79,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 12513
+  },
+  {
+   "city": "Arcadia",
+   "n": 19691,
+   "liq": 2593,
+   "sl": 106,
+   "ap": 1275,
+   "ne": 0,
+   "pre1972": 13537
+  },
+  {
+   "city": "Baldwin Park",
+   "n": 19378,
+   "liq": 6874,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 15123
+  },
+  {
+   "city": "Monterey Park",
+   "n": 19117,
+   "liq": 101,
+   "sl": 579,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 15802
+  },
+  {
+   "city": "Gardena",
+   "n": 18893,
+   "liq": 370,
+   "sl": 0,
+   "ap": 1,
+   "ne": 0,
+   "pre1972": 16414
+  },
+  {
+   "city": "Montebello",
+   "n": 18363,
+   "liq": 379,
+   "sl": 5,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 15512
+  },
+  {
+   "city": "Lynwood",
+   "n": 18028,
+   "liq": 18028,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 16758
+  },
+  {
+   "city": "Hawthorne",
+   "n": 17919,
+   "liq": 0,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 14771
+  },
+  {
+   "city": "Rosemead",
+   "n": 17302,
+   "liq": 11078,
+   "sl": 1,
+   "ap": 387,
+   "ne": 0,
+   "pre1972": 14482
+  },
+  {
+   "city": "Diamond Bar",
+   "n": 16268,
+   "liq": 3835,
+   "sl": 955,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 4351
+  },
+  {
+   "city": "Covina",
+   "n": 15806,
+   "liq": 220,
+   "sl": 4,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 13155
+  },
+  {
+   "city": "La Mirada",
+   "n": 15661,
+   "liq": 2415,
+   "sl": 79,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 12528
+  },
+  {
+   "city": "Temple City",
+   "n": 15431,
+   "liq": 4802,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 12688
+  },
+  {
+   "city": "Cerritos",
+   "n": 15140,
+   "liq": 15140,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 9666
+  },
+  {
+   "city": "Monrovia",
+   "n": 14880,
+   "liq": 383,
+   "sl": 29,
+   "ap": 2051,
+   "ne": 0,
+   "pre1972": 11981
+  },
+  {
+   "city": "Rancho Palos Verdes",
+   "n": 14777,
+   "liq": 106,
+   "sl": 684,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 11418
+  },
+  {
+   "city": "Manhattan Beach",
+   "n": 14517,
+   "liq": 0,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 8451
+  },
+  {
+   "city": "Culver City",
+   "n": 14276,
+   "liq": 10386,
+   "sl": 55,
+   "ap": 588,
+   "ne": 0,
+   "pre1972": 12505
+  },
+  {
+   "city": "San Gabriel",
+   "n": 13845,
+   "liq": 969,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 12125
+  },
+  {
+   "city": "Azusa",
+   "n": 12890,
+   "liq": 5197,
+   "sl": 5,
+   "ap": 1032,
+   "ne": 0,
+   "pre1972": 9021
+  },
+  {
+   "city": "Claremont",
+   "n": 12709,
+   "liq": 1154,
+   "sl": 3,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 8960
+  },
+  {
+   "city": "Paramount",
+   "n": 12430,
+   "liq": 12430,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 10104
+  },
+  {
+   "city": "Beverly Hills",
+   "n": 12334,
+   "liq": 3190,
+   "sl": 146,
+   "ap": 713,
+   "ne": 0,
+   "pre1972": 9992
+  },
+  {
+   "city": "La Verne",
+   "n": 12283,
+   "liq": 148,
+   "sl": 8,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5470
+  },
+  {
+   "city": "San Dimas",
+   "n": 12234,
+   "liq": 1656,
+   "sl": 105,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5489
+  },
+  {
+   "city": "Huntington Park",
+   "n": 11963,
+   "liq": 10766,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 10764
+  },
+  {
+   "city": "La Canada Flintridge",
+   "n": 9916,
+   "liq": 731,
+   "sl": 60,
+   "ap": 1156,
+   "ne": 0,
+   "pre1972": 8142
+  },
+  {
+   "city": "Walnut",
+   "n": 9834,
+   "liq": 3290,
+   "sl": 459,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 1577
+  },
+  {
+   "city": "South Pasadena",
+   "n": 9506,
+   "liq": 236,
+   "sl": 97,
+   "ap": 678,
+   "ne": 0,
+   "pre1972": 8548
+  },
+  {
+   "city": "Bell Gardens",
+   "n": 9168,
+   "liq": 8173,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 8196
+  },
+  {
+   "city": "Lawndale",
+   "n": 9035,
+   "liq": 0,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 7492
+  },
+  {
+   "city": "La Puente",
+   "n": 9019,
+   "liq": 6047,
+   "sl": 5,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 7655
+  },
+  {
+   "city": "San Fernando",
+   "n": 8243,
+   "liq": 908,
+   "sl": 0,
+   "ap": 1868,
+   "ne": 0,
+   "pre1972": 7267
+  },
+  {
+   "city": "San Marino",
+   "n": 8214,
+   "liq": 0,
+   "sl": 8,
+   "ap": 1045,
+   "ne": 0,
+   "pre1972": 7624
+  },
+  {
+   "city": "Bell",
+   "n": 8073,
+   "liq": 8069,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 7382
+  },
+  {
+   "city": "Santa Fe Springs",
+   "n": 7803,
+   "liq": 5694,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5598
+  },
+  {
+   "city": "Calabasas",
+   "n": 7596,
+   "liq": 1424,
+   "sl": 853,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 1753
+  },
+  {
+   "city": "El Segundo",
+   "n": 7444,
+   "liq": 1,
+   "sl": 2,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5802
+  },
+  {
+   "city": "Lomita",
+   "n": 7352,
+   "liq": 0,
+   "sl": 4,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 6136
+  },
+  {
+   "city": "South El Monte",
+   "n": 7152,
+   "liq": 7152,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5826
+  },
+  {
+   "city": "Malibu",
+   "n": 6959,
+   "liq": 1599,
+   "sl": 1123,
+   "ap": 31,
+   "ne": 0,
+   "pre1972": 3460
+  },
+  {
+   "city": "Duarte",
+   "n": 6828,
+   "liq": 1360,
+   "sl": 22,
+   "ap": 688,
+   "ne": 0,
+   "pre1972": 4887
+  },
+  {
+   "city": "Hermosa Beach",
+   "n": 6767,
+   "liq": 658,
+   "sl": 13,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 4247
+  },
+  {
+   "city": "Agoura Hills",
+   "n": 6762,
+   "liq": 494,
+   "sl": 104,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 1342
+  },
+  {
+   "city": "West Hollywood",
+   "n": 6142,
+   "liq": 3037,
+   "sl": 6,
+   "ap": 516,
+   "ne": 0,
+   "pre1972": 5347
+  },
+  {
+   "city": "Maywood",
+   "n": 6100,
+   "liq": 6100,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 5824
+  },
+  {
+   "city": "Palos Verdes Estates",
+   "n": 5786,
+   "liq": 2,
+   "sl": 139,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 3944
+  },
+  {
+   "city": "Sierra Madre",
+   "n": 5482,
+   "liq": 113,
+   "sl": 64,
+   "ap": 1221,
+   "ne": 0,
+   "pre1972": 4732
+  },
+  {
+   "city": "Commerce",
+   "n": 5423,
+   "liq": 967,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 4310
+  },
+  {
+   "city": "Artesia",
+   "n": 5226,
+   "liq": 5226,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 4338
+  },
+  {
+   "city": "Cudahy",
+   "n": 4389,
+   "liq": 4389,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 3697
+  },
+  {
+   "city": "Rolling Hills Estates",
+   "n": 3799,
+   "liq": 0,
+   "sl": 96,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 2622
+  },
+  {
+   "city": "Signal Hill",
+   "n": 3519,
+   "liq": 80,
+   "sl": 3,
+   "ap": 386,
+   "ne": 0,
+   "pre1972": 1944
+  },
+  {
+   "city": "Hawaiian Gardens",
+   "n": 3256,
+   "liq": 3256,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 2666
+  },
+  {
+   "city": "La Habra Heights",
+   "n": 3201,
+   "liq": 0,
+   "sl": 318,
+   "ap": 666,
+   "ne": 0,
+   "pre1972": 2158
+  },
+  {
+   "city": "Westlake Village",
+   "n": 3100,
+   "liq": 0,
+   "sl": 48,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 1106
+  },
+  {
+   "city": "City of Industry",
+   "n": 2075,
+   "liq": 1679,
+   "sl": 18,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 598
+  },
+  {
+   "city": "Vernon",
+   "n": 1713,
+   "liq": 637,
+   "sl": 0,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 1065
+  },
+  {
+   "city": "Irwindale",
+   "n": 1532,
+   "liq": 118,
+   "sl": 53,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 502
+  },
+  {
+   "city": "Rolling Hills",
+   "n": 1266,
+   "liq": 0,
+   "sl": 177,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 871
+  },
+  {
+   "city": "Hidden Hills",
+   "n": 1168,
+   "liq": 0,
+   "sl": 77,
+   "ap": 0,
+   "ne": 0,
+   "pre1972": 542
+  },
+  {
+   "city": "Bradbury",
+   "n": 725,
+   "liq": 34,
+   "sl": 7,
+   "ap": 548,
+   "ne": 0,
+   "pre1972": 356
+  }
+ ],
+ "retro": {
+  "permits": 12101,
+  "buildings": 10646,
+  "ss": 10561,
+  "ndc": 85
+ },
+ "retroProgram": {
+  "asOf": "2026-11-30",
+  "softStory": {
+   "listed": 12379,
+   "certified": 10543
+  },
+  "concrete": {
+   "listed": 992,
+   "completed": 140
+  }
+ },
+ "quakes": {
+  "n": 9578,
+  "minMag": 2.0,
+  "from": 1981,
+  "to": 2025,
+  "source": "Relocated catalog: Hauksson, Yang & Shearer (2012) and updates, SCSN/SCEDC (doi:10.7914/SN/CI, doi:10.7909/C3WD3XH1)"
+ }
+}
