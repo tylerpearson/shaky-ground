@@ -13,7 +13,7 @@
 .chart .tip { width: max-content; max-width: 260px; }
 .rail-tip-counts { grid-template-columns: auto auto auto; }
 .rail-tip-counts .swatch[data-zone="liq"] { background: var(--zone-liq-tint); }
-.rail-tip-counts .swatch[data-zone="sl"] { background: var(--zone-slide-tint); }
+.rail-tip-counts .swatch[data-zone="sl"] { background: var(--zone-slide); box-shadow: inset 0 0 0 1px var(--zone-slide-line); }
 .rail-tip-counts .swatch[data-zone="ap"] { background: var(--zone-ap-tint); outline: 1px dashed var(--zone-ap-line); outline-offset: -1px; }
 
 /* One zone share: the zone's color under the number, stronger the larger the share. */

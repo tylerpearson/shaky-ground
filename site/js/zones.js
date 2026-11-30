@@ -36,25 +36,34 @@ const EXTRA_LAYERS = {
   liq: [STIPPLE_LAYER],
   ap: [LINE_CASING.ap.id, FAULTS.casing, FAULTS.traces, FAULTS.inferred],
 };
-// Fill opacity by zoom, thinner at county zoom so the era cells stay the loudest thing; from
-// FULL_AT on, each zone is at its ZONES opacity (the key swatches and CSS tokens use that one).
+// The era cells are opaque up to FULL_AT and faded out by CELLS_GONE: under them the zones lie
+// on dark indigo, past them on the light ground of building zoom.
 const FULL_AT = 14;
-const FILL_STOPS = { liq: [[9, 0.3], [12, 0.3]], sl: [[9, 0.2], [12, 0.34]] };
-// The zoom each outline fades in at. Landslide zones are thousands of slivers on every
-// slope: outlined from farther out they turn to mud, and are most of the frame's cost.
-// Liquefaction zones are a few hundred broad areas, outlined from county zoom: over the dark
-// era cells a tint alone does not read, so the edge carries them there.
-const LINE_FROM = { liq: 8, sl: 13, ap: 8 };
+const CELLS_GONE = 14.6;
+// Fill opacity by zoom: `stops`, then the zone's ZONES opacity (the one the CSS tokens use)
+// from `settled` on. Liquefaction is a tint at every zoom. Landslide cannot be: yellow is the
+// indigo's complement, so a see-through yellow over the cells turns khaki. It is opaque for
+// as long as there are cells under it (at 0.9 the cells checkered it) and thins to a wash
+// over the ground.
+const FILL_BY_ZOOM = {
+  liq: { stops: [[9, 0.3], [12, 0.3]], settled: FULL_AT },
+  sl: { stops: [[9, 1], [CELLS_GONE, 1]], settled: 15.2 },
+};
+// The zoom each outline fades in at. Liquefaction zones are a few hundred broad areas,
+// outlined from county zoom: over the dark era cells a tint alone does not read, so the edge
+// carries them there. Landslide zones are thousands of slivers on every slope: over the cells
+// the opaque fill is its own edge, and outlines there turn to mud. Its outline starts
+// where its fill thins.
+const LINE_FROM = { liq: 8, sl: CELLS_GONE, ap: 8 };
 // The source layer an outline is drawn from when it is not the zone's polygons: the
 // liquefaction polygons are cut along the state's quadrangle sheets, so outlining them draws
 // straight seams across each zone; `liq-edge` is the same edges with those seams removed.
 const LINE_LAYER = { liq: "liq-edge" };
-const LINE_WIDTH = { ap: 1.25 };
+const LINE_WIDTH = { sl: 1 }; // the rest are 1.25px
 const LINE_DASH = { ap: [3, 2] };
 // Over the dark cells (below BUILDING zoom) an outline needs a light color; over the light
 // ground of building zoom, the zone's own dark line.
 const LINE_LIGHT = { liq: "#f6a9d8" };
-const CELLS_GONE = 14.6;
 // The mask over the rest of the world: the county line is drawn from a three-mile-offshore
 // boundary that is only right at county zoom, so the mask is gone by MASK_GONE.
 const MASK = { opacity: 0.82, line: 0.3, held: 12, gone: 14 };
@@ -63,8 +72,8 @@ const lineId = (zone) => `zone-${zone.layer}-line`;
 const byZoom = (stops) => ["interpolate", ["linear"], ["zoom"], ...stops.flat()];
 
 function fillOpacity(zone) {
-  const stops = FILL_STOPS[zone.key];
-  return stops ? byZoom([...stops, [FULL_AT, zone.opacity]]) : zone.opacity;
+  const fade = FILL_BY_ZOOM[zone.key];
+  return fade ? byZoom([...fade.stops, [fade.settled, zone.opacity]]) : zone.opacity;
 }
 
 // One diagonal per tile, plus the two corner pieces that make the tile seamless.

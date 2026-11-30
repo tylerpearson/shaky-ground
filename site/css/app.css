@@ -11,7 +11,7 @@
   --signal: #ed4423; --on-signal: #131426;
   --era-0: #121337; --era-1: #2a2776; --era-2: #4543ae; --era-3: #666cc8; --era-4: #8c95dc; --era-none: #a8a8ab;
   --zone-liq: #c03a92; --zone-liq-opacity: 0.26; --zone-liq-tint: #e4c2dc; --zone-liq-line: #8a1f66;
-  --zone-slide: #dca81c; --zone-slide-opacity: 0.42; --zone-slide-tint: #e8d39a; --zone-slide-line: #93690d;
+  --zone-slide: #f7e98c; --zone-slide-opacity: 0.7; --zone-slide-line: #a8900f;
   --zone-ap: #131426; --zone-ap-opacity: 0.1; --zone-ap-tint: #dbdce1; --zone-ap-line: #131426;
   --select: #ffffff; --context: #e6e7ee;
   --edge: rgb(19 20 38 / 0.35); /* inset line for swatches too light to hold 3:1 on the ground */
@@ -209,7 +209,8 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
     radial-gradient(circle, var(--zone-liq-line) 0.7px, transparent 1.1px) 3px 3px / 6px 6px,
     var(--zone-liq-tint);
 }
-.key .swatch[data-zone="sl"] { background: var(--zone-slide-tint); border-color: var(--zone-slide-line); }
+/* The landslide fill itself, as it lies over the era cells, with the outline of building zoom. */
+.key .swatch[data-zone="sl"] { background: var(--zone-slide); border-color: var(--zone-slide-line); }
 /* The fault zone tint with a trace across it: the switch shows the traces too. */
 .key .swatch[data-zone="ap"] {
   border: 1px dashed var(--zone-ap-line);

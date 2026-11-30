@@ -22,7 +22,7 @@ The same grammar appears at every scale:
 Color roles are fixed and never borrowed:
 
 - **Indigo, one hue, five lightness steps:** construction era. Nothing else is indigo.
-- **Stippled magenta, ochre, ink wash with a dashed edge, hatch:** liquefaction, landslide,
+- **Stippled magenta, pale yellow, ink wash with a dashed edge, hatch:** liquefaction, landslide,
   fault zone, not evaluated.
 - **Vermilion (`--signal`):** the replay's color only: the play button, the playhead, the
   lit part of the trace, the Northridge chip and the quake marks. Never a zone, an era or a
@@ -150,7 +150,7 @@ The first story is the old city on mapped ground. Nothing is animating.
   and San Gabriels standing up at the top of the frame. Phone: the same center and
   bearing, `zoom 10`, `pitch 50`. `minZoom 8`, `maxZoom 18`, `maxPitch 70`.
 - At zoom 10 the 250 m cells draw the city as an indigo mosaic, dark in the old core and
-  paler outward, stippled magenta on the flats and tinted ochre on the slopes, each
+  paler outward, stippled magenta on the flats and pale yellow on the slopes, each
   liquefaction zone traced by a light pink edge. Zooming past 14 swaps
   the mosaic for the buildings, which rise from the ground.
 - All three zone switches are on. The hatch is always drawn.
@@ -236,10 +236,10 @@ quake marks before the first place label. The roof rings are not a map layer (se
 | 3 | `zone-ap-fill` | fill | 8+ | `#131426` at 0.10 |
 | 4 | `zone-liq-fill` | fill | 8+ | `#c03a92`; opacity 0.3 from z9 through z12, 0.26 from z14 |
 | 5 | `zone-liq-stipple` | fill | 8+ | `fill-pattern`: `stipple-liq-light` below z14.3, `stipple-liq-dark` from z14.3 (section 6); source layer `liq` |
-| 6 | `zone-slide-fill` | fill | 8+ | `#dca81c`; opacity 0.2 at z9, 0.34 at z12, 0.42 from z14 |
+| 6 | `zone-slide-fill` | fill | 8+ | `#f7e98c`; opacity 1 from z9 through z14.6 (while there are cells under it), 0.7 from z15.2 |
 | 7 | `zone-ne-hatch` | fill | 8+ | `fill-pattern: "hatch-ne"`, opacity 0.8; always drawn |
 | 8 | `zone-liq-line` | line | 8+ | source layer `liq-edge` (the outline without the state's map-sheet seams); 1.25px; `#f6a9d8` through z14, turning to `#8a1f66` by z14.6; fades in over half a zoom |
-| 9 | `zone-slide-line` | line | 13+ | `#93690d`, 1.25px, full color (fades in over half a zoom) |
+| 9 | `zone-slide-line` | line | 14.6+ | `#a8900f`, 1px, full color (fades in over half a zoom) |
 | 10 | `zone-ap-casing` | line | 8+ | `#f1f2f6` (the ground), 3.25px, at 0.85, round joins |
 | 11 | `zone-ap-line` | line | 8+ | `#131426`, 1.25px, dash `[3, 2]`, full color |
 | 12 | `outside-fill` | fill | 8+ | `#f1f2f6` (the ground) at 0.82 through z12, fading to 0 at z14 |
@@ -316,13 +316,13 @@ Why old is dark:
   would, and no reassurance, which a green "new" end would.
 - The newest buildings are the fewest and the least relevant to the story, so they recede.
 
-Why indigo: red and orange read as a verdict, green reads as safe, and magenta and ochre
+Why indigo: red and orange read as a verdict, green reads as safe, and magenta and yellow
 are taken by the zones. Indigo sits between the two zone hues without touching either: the
 magenta is pushed toward pink, clear of violet, and carries a stipple, so no zone reads as
 an era step.
 
 "No year" is a neutral gray with no hue, clearly not a step on the ramp. It always has its own
-key entry. (It was a warm stone gray until 2026-11-30; that read as the landslide ochre, and
+key entry. (It was a warm stone gray until 2026-11-30; that read as a landslide zone, and
 "No year" cells bunch in the same hills as the landslide zones, so turning Landslide off
 looked like it did nothing.)
 
@@ -356,36 +356,48 @@ normal / protan / deutan / tritan):
 | No year vs ground | 20.3 / 20.9 / 20.1 / 20.2 (contrast 1.92:1) |
 | signal vs nearest era | 27.9 / 23.9 / 23.5 / 31.0 |
 
-Era contrast against the two zone tints (liquefaction / landslide): to be re-run against
-the tints in section 6. The figures recorded before were measured at fill opacities 0.45
-and 0.55 and no longer hold. The newest era is the weakest on the magenta tint; its 3D
-form and the building tooltip carry it there.
+Era contrast against the landslide wash at building zoom (`#f5ecac`, section 6), darkest
+era to lightest: 14.89, 10.59, 6.55, 3.85, 2.35:1, and 1.97:1 for "No year" (against the
+bare ground: 15.99 down to 2.52, and 2.12). Against the liquefaction tint: to be re-run
+against the tint in section 6; the figures recorded before were measured at fill opacity
+0.45 and no longer hold. The newest era is the weakest on the magenta tint; its 3D form and
+the building tooltip carry it there.
 
 ## 6. Zones, hatch, faults
 
 | Zone | Key | Fill | Opacity | Tint on ground | Outline |
 |---|---|---|---|---|---|
 | Liquefaction | `liq` | `#c03a92` plus stipple | 0.3 from z9 through z12, 0.26 from z14 | `#e4c2dc` at 0.26 | 1.25px from z8, drawn from `liq-edge`: `#f6a9d8` over the era cells, turning to `#8a1f66` by z14.6 over the ground |
-| Landslide | `sl` | `#dca81c` | 0.2 at z9, 0.34 at z12, 0.42 from z14 | `#e8d39a` at 0.42 | `#93690d`, 1.25px, solid, from z13 |
+| Landslide | `sl` | `#f7e98c` | 1 from z9 through z14.6, 0.7 from z15.2 | `#f5ecac` at 0.7 | `#a8900f`, 1px, solid, from z14.6 |
 | Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, 1.25px, dashed `[3, 2]`, from z8, over a 3.25px ground casing at 0.85 |
 | Not evaluated | `ne` | hatch | 0.8 | | none |
 
-The landslide fill thins out at county zoom, where the whole basin is tinted and the cells'
-era has to read through, and reaches full strength at building zoom. The landslide outline
-starts only once a zone is large enough on screen for its edge to mean something (landslide
-zones are thousands of slivers; outlined from farther out they turn to mud). Liquefaction
+Landslide zones are 21,942 slivers on the slopes, and yellow is the indigo's complement: a
+see-through yellow over the era cells mixes to khaki and brown (until 2026-11-30 the zone
+was an ochre wash, `#dca81c` at 0.2 to 0.42, that went muddy over the cells and tan over
+"No year"). So the landslide fill is not a tint while there are cells under it. It is a
+pale yellow at full opacity, the same yellow as the key swatch on every era step, on "No year"
+and on the bare ground between cells (at 0.9 the cells and the ground showed through as a
+checkerboard of lighter and darker yellows, ΔE 6.6 between the darkest era and the ground),
+and it hides the era of the cell under the sliver; the era comes back at building zoom, on
+the buildings. Once the cells are gone (z14.6) it thins to a 0.7 wash that lets the terrain
+through, and only then gets its outline: over the cells the fill is its own edge, and
+outlines on that many slivers turn to mud. Hatch, dash and
+line textures were tried and dropped: on slivers a few pixels wide they break up into
+specks. Liquefaction
 zones are a few hundred broad areas: over the dark era cells a tint alone does not read
 (until 2026-11-30 the liquefaction zone was a teal wash that vanished into dark indigo at
 county zoom), so liquefaction carries three cues from county zoom on: the magenta fill, a
 light stipple and a light pink edge. At building zoom, over the light ground, the stipple
 and the edge turn dark.
 
-Magenta for ground that can turn liquid, ochre for slopes that can slide, a gray wash with a
+Magenta for ground that can turn liquid, pale yellow for slopes that can slide, a gray wash with a
 dashed edge for the regulatory strip along a fault. Magenta cannot be read as water (the
 water is gray-violet and no zone is blue), as an era (the indigo ramp has no pink in it, and
 the stipple is a texture no era has), or as a verdict color (it is not red, orange or
-green). Magenta and ochre differ in lightness as well as hue, so they stay apart under
-red-green color blindness.
+green). The yellow is pale and greenish-lemon, clear of the orange of a verdict color.
+Magenta and yellow differ in lightness as well as hue, so they stay apart under red-green
+color blindness.
 
 **Liquefaction outline without sheet seams.** The state publishes liquefaction zones one
 7.5′ map sheet at a time, so a zone that crosses a sheet edge arrives as two polygons, and
@@ -401,9 +413,30 @@ drawn at pixel ratio 2. Light, `#fbd0ea`, radius 0.9px, alpha 0.7, below z14.3 (
 dark cells); dark, `#8a1f66`, radius 0.8px, alpha 0.38, from z14.3 (over the light ground,
 midway through the cells fading out).
 
-The ΔE checks of the tints (liquefaction vs landslide, each vs ground, liquefaction vs
-water) are to be re-run at the new zoom stops: the values recorded before were for fill
-opacities 0.45 and 0.55 and water `#d5d9e1`, and no longer hold.
+Landslide checks, 2026-11-30, with the functions of the dataviz skill's
+`validate_palette.js` (OKLab ΔE x 100, normal / protan / deutan / tritan), on the colors as
+drawn (the fill composited over what is under it):
+
+| Pair | ΔE |
+|---|---|
+| landslide vs a cell, darkest era to lightest | 73.8 / 72.4 / 75.0 / 72.0 to 32.2 / 30.8 / 33.2 / 25.5 |
+| landslide vs a No year cell | 22.7 / 22.0 / 23.2 / 19.5 |
+| landslide vs liquefaction (0.3) over a cell, worst (No year) | 30.1 / 30.3 / 29.4 / 25.4 |
+| landslide over the darkest era vs over the ground (one zone, one color) | 0 (opaque) |
+| landslide vs water | 16.1 / 15.7 / 16.5 / 10.4 |
+| landslide vs signal | 35.6 / 39.4 / 28.5 / 36.3 |
+| building zoom: wash `#f5ecac` vs ground | 9.1 / 9.5 / 8.8 / 4.3 |
+| building zoom: wash vs liquefaction tint | 14.7 / 14.5 / 13.4 / 8.9 |
+| building zoom: wash vs water | 14.2 / 13.6 / 14.6 / 11.3 |
+| building zoom: wash vs park | 7.4 / 7.6 / 7.5 / 4.1 |
+| building zoom: outline `#a8900f` vs ground | 33.5 / 35.1 / 32.7 / 30.9 (contrast 2.82:1) |
+
+The ochre wash it replaced measured 7 to 22 against the cell under it and 12 to 15 against
+liquefaction on the same cell. At building zoom the wash alone is weak against the ground
+and the park (a pale yellow on a pale ground always is); there the outline carries the
+zone. The remaining checks of the liquefaction tint (vs ground, vs water) are to be re-run
+at its zoom stops: the values recorded before were for fill opacity 0.45 and water
+`#d5d9e1`, and no longer hold.
 
 Each zone also has a second cue besides hue: its outline style, its place (flats, slopes,
 strips along a fault line), its key entry, and its name in words in every tooltip, card
@@ -467,7 +500,7 @@ Hazard zones           What these mean ⌄ group title; the disclosure, 12px --i
 A zone switch is a `button role="switch"`: a 14px swatch and the name at 12px. The
 Liquefaction swatch is the tint `--zone-liq-tint` with a 1px `--zone-liq-line` border and a
 small dot grid in the line color (6px grid, staggered: the map's stipple at key size). The
-Landslide swatch is its tint with a 1px border in its line color. The Fault zone swatch has a
+Landslide swatch is its fill, solid, with a 1px border in its line color. The Fault zone swatch has a
 1px dashed ink border and a 1px ink line across the tint, the fault trace it switches with
 the zone. Off: the swatch is an empty box with a 1px `--ink-3` border and the name is
 `--ink-3`. "Not evaluated" and "No year" are plain rows, not buttons, and the hatch row does
@@ -847,15 +880,14 @@ round 2: `--map-select` (selection is an ink ring, MAP.select is gone from era.j
   --era-4: #8c95dc;
   --era-none: #a8a8ab;
 
-  /* zones: solid color, map opacity, the tint that results on ground, outline */
+  /* zones: solid color, map opacity, the tint that results on ground (liquefaction, fault zone), outline */
   --zone-liq: #c03a92;
   --zone-liq-opacity: 0.26;   /* the map's opacity from z14; 0.3 at county zoom (section 6) */
   --zone-liq-tint: #e4c2dc;
   --zone-liq-line: #8a1f66;
-  --zone-slide: #dca81c;
-  --zone-slide-opacity: 0.42; /* the same, from z14 */
-  --zone-slide-tint: #e8d39a;
-  --zone-slide-line: #93690d;
+  --zone-slide: #f7e98c;
+  --zone-slide-opacity: 0.7;  /* the map's opacity from z15.2; 1 over the era cells (section 6) */
+  --zone-slide-line: #a8900f;
   --zone-ap: #131426;
   --zone-ap-opacity: 0.1;
   --zone-ap-tint: #dbdce1;

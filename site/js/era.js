@@ -15,21 +15,21 @@ export const ERAS = Object.freeze([
   { id: 4, label: "2016 and later", short: "2016+", from: 2016, to: 9999, color: "#8c95dc" },
 ].map(Object.freeze));
 
-// Year built missing or below MIN_YEAR. A neutral gray: a warm stone read as the landslide
-// ochre, and "No year" cells bunch in the same hills as the landslide zones.
+// Year built missing or below MIN_YEAR. A neutral gray: a warm stone reads as a landslide
+// zone, and "No year" cells bunch in the same hills as the landslide zones.
 export const UNKNOWN = "#a8a8ab";
 export const UNKNOWN_LABEL = "No year";
 
 // Hazard zones. `key` is the building/cell property and block-file flag name,
 // `layer` the source layer in zones.pmtiles, `bit` the flag bit in block files.
-// `fill` at `opacity` is the map fill; `line` is the outline and the key swatch
-// border. `ne` has no fill: it is drawn with HATCH. `means` is the one-sentence
-// definition the key shows under each zone: what the state's zone says could happen
-// ("could", never "will"), never a finding about a building.
+// `fill` at `opacity` is the map fill (zones.js varies the opacity by zoom); `line` is
+// the outline and the key swatch border. `ne` has no fill: it is drawn with HATCH.
+// `means` is the one-sentence definition the key shows under each zone: what the state's
+// zone says could happen ("could", never "will"), never a finding about a building.
 export const ZONES = Object.freeze([
   { key: "liq", layer: "liq", bit: 1, label: "Liquefaction", fill: "#c03a92", opacity: 0.26, line: "#8a1f66",
     means: "Ground where loose, wet soil could lose its strength in strong shaking." },
-  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#dca81c", opacity: 0.42, line: "#93690d",
+  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#f7e98c", opacity: 0.7, line: "#a8900f",
     means: "Slopes where strong shaking could send soil or rock sliding." },
   { key: "ap", layer: "ap", bit: 4, label: "Fault zone", fill: "#131426", opacity: 0.1, line: "#131426",
     means: "A band along a fault that has broken the ground surface in the last 11,700 years. The lines are mapped faults." },
