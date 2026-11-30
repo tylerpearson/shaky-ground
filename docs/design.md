@@ -62,9 +62,8 @@ cream.
   background `--ground`, a 1px `--rule` line on its right edge.
 - Stage: the map fills it. The key sits top left, 12px from the edges. MapLibre's zoom
   control, with the compass, sits top right; the attribution is compact, bottom right:
-  open at load, folded after 6 s or on the first drag, whichever comes first (a reader who
-  uses its (i) button first keeps what they chose), and lifted above the drawer while one
-  is open. On the phone it is folded on load.
+  folded on load on every screen (the (i) button opens it), and lifted above the drawer
+  while one is open.
 - Block panel: a drawer anchored to the bottom of the stage, full stage width, background
   `--ground`, 1px `--ink` line on top, no radius, shadow `--shadow`. Its height follows its
   content up to 62% of the stage, and it scrolls inside past that. It rises from the band

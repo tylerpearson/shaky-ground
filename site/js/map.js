@@ -65,7 +65,7 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
     addLayers(gl, tiles, quakes);
     fitToScreen(gl);
     phone.addEventListener("change", () => fitToScreen(gl));
-    foldAttributionLater(gl);
+    foldAttribution(gl);
     watchPointer(gl, events, cam.flyTo);
     if (drawn) paint(drawn, null);
     resolve();
@@ -433,21 +433,10 @@ function createQuakeMarks(gl) {
 
 // ---------------------------------------------------------------------------- screen
 
-// MapLibre opens the compact credits at load. On larger screens they stay open until the
-// first drag (MapLibre folds them then) or FOLD_AFTER, whichever comes first; a reader who
-// uses the (i) button before then keeps what they chose. On the phone the open box would
-// cover the bottom of the map and the year ramp, and a one-finger drag never pans, so they
-// fold at once; the (i) button opens them.
-const FOLD_AFTER = 6000; // ms after load
-function foldAttributionLater(gl) {
-  const attrib = gl.getContainer().querySelector(".maplibregl-ctrl-attrib");
-  if (!attrib) return;
-  if (phone.matches) {
-    attrib.classList.remove("maplibregl-compact-show");
-    return;
-  }
-  const timer = setTimeout(() => attrib.classList.remove("maplibregl-compact-show"), FOLD_AFTER);
-  attrib.addEventListener("click", () => clearTimeout(timer), { once: true });
+// MapLibre opens the compact credits at load, over the bottom of the map; they fold at once
+// and the (i) button opens them.
+function foldAttribution(gl) {
+  gl.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
 }
 
 // Phones pinch to zoom and pan with two fingers, so one finger scrolls the page past the
