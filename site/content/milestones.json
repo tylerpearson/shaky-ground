@@ -5,7 +5,7 @@
     "title": "Long Beach earthquake",
     "text": "A magnitude 6.4 quake near Long Beach killed about 120 people, most as masonry buildings collapsed, and led the state to write its first earthquake rules for buildings.",
     "source": {
-      "name": "USGS: M6.4 March 10, 1933 Long Beach earthquake",
+      "name": "USGS",
       "url": "https://www.usgs.gov/programs/earthquake-hazards/science/m64-march-10-1933-long-beach-california-earthquake"
     }
   },
@@ -15,7 +15,7 @@
     "title": "San Fernando earthquake",
     "text": "A magnitude 6.6 quake near Sylmar killed more than 60 people; California passed fault zoning and hospital seismic safety laws, and the 1976 code tightened concrete design.",
     "source": {
-      "name": "California Geological Survey: 1971 San Fernando earthquake",
+      "name": "CGS",
       "url": "https://www.conservation.ca.gov/cgs/earthquakes/san-fernando"
     }
   },
@@ -25,7 +25,7 @@
     "title": "Northridge earthquake",
     "text": "A magnitude 6.7 quake under the San Fernando Valley collapsed apartments over parking, killing 16 at one complex, and cracked welded steel joints, prompting new steel rules.",
     "source": {
-      "name": "NIST IR 5396: 1994 Northridge Earthquake, Performance of Structures",
+      "name": "NIST",
       "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf"
     }
   },
@@ -35,7 +35,7 @@
     "title": "Los Angeles retrofit ordinance",
     "text": "Los Angeles required retrofits of pre-1978 wood buildings of two or more stories over parking and pre-1977 concrete ones; detached houses and duplexes are exempt.",
     "source": {
-      "name": "Los Angeles City Clerk: Council File 14-1697-S1",
+      "name": "LA City Clerk",
       "url": "https://lms.lacity.gov/files/14-1697-S1"
     }
   }

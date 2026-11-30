@@ -101,8 +101,8 @@ Rail content, top to bottom, nothing else:
 5. **Milestones:** the four entries of `milestones.json`. Each is a two-column row: the
    year in display style at 28px (64px column) over a pair of era swatches (the era that
    ends that year, then the one that begins), then title (14px, 600), the one-sentence text
-   (14px, 400, `text-wrap: pretty`) and the source name as a link (12px). Rows are
-   separated by 1px `--rule` lines.
+   (14px, 400, `text-wrap: pretty`) ending in its source label, a linked short name
+   (`USGS`, 12px `--ink-2`; section 11, Sources). Rows are separated by 1px `--rule` lines.
 6. **By place** (section 8).
 7. **Method** link and `Data built YYYY-MM-DD` in 12px `--ink-3`.
 
@@ -1049,11 +1049,27 @@ was built, and which mapped zones it stands in. It never says what will happen t
 - A search with no match: `No address found`.
 - Never: safe, unsafe, at risk, vulnerable, dangerous, doomed, will collapse, score, grade.
 - Milestones (K7) say what happened and what rule followed, in one sentence of at most
-  about 170 characters, with the source; the long account and every figure are on Method
-  #eras. A rule's scope names who it leaves out (the 2015 entry says detached houses and
+  about 170 characters, ending in its source label; the long account and every figure are
+  on Method #eras. A rule's scope names who it leaves out (the 2015 entry says detached houses and
   duplexes are exempt).
 - Numbers: whole percents, thousands separators, heights in whole feet, counts shortened
   only inside charts (`412k`).
+- Sources never get a sentence of their own in running text. Three forms, all visible
+  without hover:
+  - A dataset named in Method prose is a link on its own name (`LA County Assessor's 2026
+    roll`, `relocated catalog`) to its row in Method #sources (`#src-...`); the row takes
+    the `--wash` ground while it is the target, and links out.
+  - A history or legal claim ends in a source label (`.src`): the publisher's short name
+    as a link to the document, 12px `--ink-2`, after the sentence's full stop (`USGS`,
+    `CGS`, `NIST`, `LA City Clerk`; several are comma-separated). Used by the rail
+    milestones and the events list on Method #eras. A statute is cited by linked section
+    number.
+  - Method #sources is one row per source, in groups set apart by space alone (no group
+    headings): what the site took from it (`--ink-2`, a 9.5em column; a 12px label above
+    the row on the phone), then the linked name, publisher, dates and license word. Text a
+    license requires verbatim (the CGS `Modified from ...` citations, copyright lines and
+    disclaimer, the catalog's paper) sits under its row at 12px `--ink-2` and is never
+    shortened; the basemap credit is a row of its own.
 - Sentence case everywhere except the title. No exclamation marks, no questions as
   headings, no second line under a heading explaining the first. The one deliberate
   exception is the key's zone definitions, behind `What these mean` (section 6).

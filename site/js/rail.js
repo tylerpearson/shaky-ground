@@ -44,6 +44,9 @@ function headline({ pre1972Share, share, postShare }) {
     shown.map(([figure, words]) => words(h("b", {}, percent(figure)))));
 }
 
+// A milestone's source: the publisher's short name, linked, at the end of the sentence.
+const source = ({ name, url }) => h("a", { class: "src", href: url, rel: "noopener", "aria-label": `Source: ${name}` }, name);
+
 // Each milestone stands at the joint of two eras: the one that ends in its year and the one
 // after it, drawn as two joined swatches under the year.
 function milestoneList(milestones) {
@@ -57,7 +60,6 @@ function milestoneList(milestones) {
           pair.map((era) => h("i", { style: `background:${era.color}` })))),
       h("div", {},
         h("h3", {}, m.title),
-        h("p", {}, m.text),
-        h("a", { class: "small", href: m.source.url, rel: "noopener" }, m.source.name)));
+        h("p", {}, m.text, " ", source(m.source))));
   }));
 }

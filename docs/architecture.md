@@ -309,7 +309,8 @@ to) holds full detail and MapLibre overzooms it.
 
 ### Hand-built content (tracked)
 `site/content/milestones.json`: `[{year, date, title, text, source: {name, url}}]` for 1933,
-1971, 1994, 2015, each verified against a primary source. `date` is the local (Pacific) ISO
+1971, 1994, 2015, each verified against a primary source. `source.name` is the publisher's
+short name (`USGS`, `CGS`, `NIST`, `LA City Clerk`), shown as the link text. `date` is the local (Pacific) ISO
 date of the quake or, for 2015, of council adoption. Claims and caveats are in
 `docs/milestones-sources.md`.
 

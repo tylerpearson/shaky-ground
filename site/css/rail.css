@@ -86,8 +86,7 @@ th[aria-sort="ascending"] .sort::after { border-top: 0; border-bottom: 4px solid
 .era-pair { display: flex; width: 40px; margin-top: var(--s-2); outline: 1px solid var(--edge); outline-offset: -1px; }
 .era-pair i { flex: 1; height: 8px; }
 .milestones h3 { margin: 0; font-size: var(--t-14); font-weight: 600; line-height: 1.2; }
-.milestones p { margin: var(--s-1) 0 var(--s-1); text-wrap: pretty; max-width: 65ch; }
-.milestones a { color: var(--ink-2); }
+.milestones p { margin: var(--s-1) 0 0; text-wrap: pretty; max-width: 65ch; }
 
 /* ---------- footer ---------- */
 /* Top and bottom only: on the phone the side margins are the page gutter (app.css). */
@@ -98,7 +97,8 @@ th[aria-sort="ascending"] .sort::after { border-top: 0; border-bottom: 4px solid
 @media (max-width: 820px), (max-height: 520px) {
   .place-more { min-height: 44px; }
   .sort::before { content: ""; position: absolute; inset: -10px 0; } /* a 24px header, a 44px target */
-  .milestones a, .rail-foot a { display: inline-block; padding: 14px 0; margin: -14px 0; }
+  .rail-foot a { display: inline-block; padding: 14px 0; margin: -14px 0; }
+  .milestones a { display: inline-block; padding: 14px var(--s-2); margin: -14px calc(-1 * var(--s-2)); }
 }
 
 /* ===================== end rail agent ===================== */

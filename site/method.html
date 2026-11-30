@@ -38,7 +38,7 @@
     <section id="buildings">
       <h2>Buildings</h2>
       <p>Every count is a count of footprints: the outline of one roofed structure seen from above. A house and its detached garage are two.</p>
-      <p>The outlines are LA County's, traced from 2020 aerial imagery. Buildings lost since are still drawn, including those destroyed in the Eaton and Palisades fires of January 2025.</p>
+      <p>The outlines are <a href="#src-footprints">LA County's</a>, traced from 2020 aerial imagery. Buildings lost since are still drawn, including those destroyed in the Eaton and Palisades fires of January 2025.</p>
       <dl class="method-figures">
         <div><dt>Footprints</dt><dd><span data-meta="buildings">3,113,400</span></dd></div>
         <div class="method-sub"><dt>Smaller than 50 m² (about 540 ft²)</dt><dd>566,394</dd></div>
@@ -49,7 +49,7 @@
 
     <section id="year-built">
       <h2>Year built</h2>
-      <p>Year built, address and units come from the LA County Assessor's 2026 roll. A footprint takes the parcel its center falls in, else the parcel holding most of its corners, else the nearest within 10 m.</p>
+      <p>Year built, address and units come from the <a href="#src-year">LA County Assessor's 2026 roll</a>. A footprint takes the parcel its center falls in, else the parcel holding most of its corners, else the nearest within 10 m.</p>
       <dl class="method-figures">
         <div><dt>Matched to a parcel</dt><dd><span data-meta="matched">3,080,669</span> of <span data-meta="buildings">3,113,400</span> (<span data-meta="matchRate" data-fmt="pct2">98.95%</span>)</dd></div>
         <div class="method-sub"><dt>By center point</dt><dd>3,078,845</dd></div>
@@ -76,11 +76,11 @@
         <li><i class="swatch" style="background:var(--era-none)"></i>No year</li>
       </ol>
       <p>Each era starts the year after one of four events.</p>
-      <dl class="method-events">
-        <div id="m1933"><dt>1933</dt><dd><b>Long Beach earthquake</b>, magnitude 6.4, March 10. The Field Act put public school construction under state review. The Riley Act required building departments statewide and an earthquake design force for most new buildings.</dd></div>
-        <div id="m1971"><dt>1971</dt><dd><b>San Fernando earthquake</b>, magnitude 6.6, February 9. Alquist-Priolo fault zoning followed, in effect March 7, 1973, with a hospital seismic safety law. The 1976 Uniform Building Code tightened concrete detailing.</dd></div>
-        <div id="m1994"><dt>1994</dt><dd><b>Northridge earthquake</b>, magnitude 6.7, January 17. Apartments over open parking collapsed and welded steel joints fractured. Federal steel guidance (FEMA-350, 2000) and new steel code provisions followed.</dd></div>
-        <div id="m2015"><dt>2015</dt><dd><b>Los Angeles Ordinance 183893</b>, in effect November 22. It orders retrofits in that city of older soft-story wood-frame buildings, within 7 years of the City's order, and non-ductile concrete buildings, within 25. Detached houses and duplexes, and soft-story buildings of three or fewer homes, are exempt.</dd></div>
+      <dl class="method-events" id="milestone-sources">
+        <div id="m1933"><dt>1933</dt><dd><b>Long Beach earthquake</b>, magnitude 6.4, March 10. The Field Act put public school construction under state review. The Riley Act required building departments statewide and an earthquake design force for most new buildings. <span class="src"><a href="https://www.usgs.gov/programs/earthquake-hazards/science/m64-march-10-1933-long-beach-california-earthquake">USGS</a>, <a href="https://conservation.ca.gov/cgs/earthquakes/long-beach">CGS</a>, <a href="https://quake06.stanford.edu/10-evolution-codes">Stanford</a></span></dd></div>
+        <div id="m1971"><dt>1971</dt><dd><b>San Fernando earthquake</b>, magnitude 6.6, February 9. Alquist-Priolo fault zoning followed, in effect March 7, 1973, with a hospital seismic safety law. The 1976 Uniform Building Code tightened concrete detailing. <span class="src"><a href="https://www.conservation.ca.gov/cgs/earthquakes/san-fernando">CGS</a>, <a href="https://hcai.ca.gov/facilities/building-safety/seismic-compliance-and-safety/program-overview">HCAI</a></span></dd></div>
+        <div id="m1994"><dt>1994</dt><dd><b>Northridge earthquake</b>, magnitude 6.7, January 17. Apartments over open parking collapsed and welded steel joints fractured. Federal steel guidance (FEMA-350, 2000) and new steel code provisions followed. <span class="src"><a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf">NIST</a></span></dd></div>
+        <div id="m2015"><dt>2015</dt><dd><b>Los Angeles Ordinance 183893</b>, in effect November 22. It orders retrofits in that city of older soft-story wood-frame buildings, within 7 years of the City's order, and non-ductile concrete buildings, within 25. Detached houses and duplexes, and soft-story buildings of three or fewer homes, are exempt. <span class="src"><a href="https://lms.lacity.gov/files/14-1697-S1">LA City Clerk</a>, <a href="https://dbs.lacity.gov/services/specialized-services/mandatory-retrofit-programs/soft-story-retrofit-program">LADBS soft-story</a>, <a href="https://dbs.lacity.gov/sites/default/files/efs/forms/pc17/non-ductile-concrete-retrofit-owner-guide.pdf">LADBS concrete</a></span></dd></div>
       </dl>
       <p>An era is not a code vintage:</p>
       <ul>
@@ -90,18 +90,17 @@
         <li>A house's year built does not show whether it is bolted to its foundation. <a href="https://www.crmp.org/our-seismic-retrofit-programs/the-retrofits/ebb-retrofit">Earthquake Brace + Bolt</a> covers that work.</li>
         <li>Unreinforced masonry did not end in 1933: no statewide ban followed. Los Angeles's masonry rules (Division 88) are not tracked.</li>
       </ul>
-      <p id="milestone-sources">Sources: 1933 <a href="https://www.usgs.gov/programs/earthquake-hazards/science/m64-march-10-1933-long-beach-california-earthquake">USGS</a>, <a href="https://conservation.ca.gov/cgs/earthquakes/long-beach">CGS</a>, <a href="https://quake06.stanford.edu/10-evolution-codes">Stanford</a>; 1971 <a href="https://www.conservation.ca.gov/cgs/earthquakes/san-fernando">CGS</a>, <a href="https://hcai.ca.gov/facilities/building-safety/seismic-compliance-and-safety/program-overview">HCAI</a>; 1994 <a href="https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf">NIST IR 5396</a>, section 3.2.1; 2015 <a href="https://lms.lacity.gov/files/14-1697-S1">Council File 14-1697-S1</a>, <a href="https://dbs.lacity.gov/services/specialized-services/mandatory-retrofit-programs/soft-story-retrofit-program">LADBS soft-story</a>, <a href="https://dbs.lacity.gov/sites/default/files/efs/forms/pc17/non-ductile-concrete-retrofit-owner-guide.pdf">LADBS concrete</a>.</p>
     </section>
 
     <section id="zones">
       <h2>Hazard zones</h2>
-      <p>The California Geological Survey (CGS) maps three kinds of zone where the ground is more likely to fail in an earthquake:</p>
+      <p>The <a href="#src-zones">California Geological Survey</a> (CGS) maps three kinds of zone where the ground is more likely to fail in an earthquake:</p>
       <ul>
         <li>Liquefaction zone: water-soaked soil that can lose its strength in shaking.</li>
         <li>Landslide zone: slopes where shaking can set rock or soil moving.</li>
         <li>Fault zone: a band around a fault that broke the surface in about the last 11,700 years.</li>
       </ul>
-      <p>These are the state's Earthquake Zones of Required Investigation. State law requires a geologic study before most development in one (Public Resources Code sections 2621.6 and 2693). A zone marks where that study is required. It is not a finding about any building.</p>
+      <p>These are the state's Earthquake Zones of Required Investigation. State law requires a geologic study before most development in one (Public Resources Code <a href="https://california.public.law/codes/ca_pub_res_code_section_2621.6">2621.6</a>, <a href="https://california.public.law/codes/ca_pub_res_code_section_2693">2693</a>). A zone marks where that study is required. It is not a finding about any building.</p>
       <p>A footprint is in a zone when its center is inside the state's unsimplified polygon. The map's simplified edges can sit a few meters off.</p>
       <p>"Not in a mapped zone" means the center is in an area the state has mapped and outside all three zones. It is not a statement about shaking or damage.</p>
       <dl class="method-figures">
@@ -122,7 +121,7 @@
 
     <section id="not-evaluated">
       <h2>Not evaluated</h2>
-      <p>The state maps liquefaction and landslide zones one quadrangle at a time: a map sheet about 8.6 by 7.2 miles. Around the county, 72 have a released Seismic Hazard Zone map. Others, mostly in the mountains and the Antelope Valley, have none. A footprint centered in a quadrangle with no map is "Not evaluated", hatched gray. It never means the ground was found clear.</p>
+      <p>The state maps liquefaction and landslide zones one quadrangle at a time: a map sheet about 8.6 by 7.2 miles. Around the county, 72 have a <a href="#src-quads">released Seismic Hazard Zone map</a>. Others, mostly in the mountains and the Antelope Valley, have none. A footprint centered in a quadrangle with no map is "Not evaluated", hatched gray. It never means the ground was found clear.</p>
       <ul>
         <li>A released map can leave areas unstudied. A footprint there still reads "Not in a mapped zone".</li>
         <li>Fault zones cover only the faults CGS has zoned. No fault zone does not mean no fault.</li>
@@ -131,13 +130,13 @@
 
     <section id="faults">
       <h2>Faults</h2>
-      <p>Fault lines are the USGS Quaternary Fault and Fold Database: faults that moved in the last 1.6 million years. Inferred traces are dashed. Faults last active more than about 15,000 years ago are fainter. The lines are for orientation; the counts use the fault zones.</p>
+      <p>Fault lines are the USGS <a href="#src-faults">Quaternary Fault and Fold Database</a>: faults that moved in the last 1.6 million years. Inferred traces are dashed. Faults last active more than about 15,000 years ago are fainter. The lines are for orientation; the counts use the fault zones.</p>
     </section>
 
     <section id="retrofits">
       <h2>Retrofit permits</h2>
       <p>City of Los Angeles only. A soft story is a ground floor much weaker than the floors above, usually open for parking. Non-ductile concrete is older, brittle concrete. The <a href="#m2015">2015 ordinance</a> orders retrofits of both.</p>
-      <p>The City's program lists have no parcel numbers, so the site reads building permits from the Los Angeles Department of Building and Safety (LADBS) and infers a retrofit from the text. That can be wrong both ways. A permit counts when it:</p>
+      <p>The City's <a href="#src-programs">program lists</a> have no parcel numbers, so the site reads <a href="#src-permits">building permits</a> from the Los Angeles Department of Building and Safety (LADBS) and infers a retrofit from the text. That can be wrong both ways. A permit counts when it:</p>
       <ul>
         <li>is an issued alteration, repair or addition permit;</li>
         <li>names the soft-story program (soft story, weak or open-front walls, Division 93, Ordinance 184081) or the concrete program (non-ductile concrete, Division 95). Ordinance 183893 alone counts as concrete if the text says concrete, otherwise as soft-story;</li>
@@ -175,62 +174,39 @@
         <div><dt>Dates (Pacific)</dt><dd>January 1, <span data-meta="quakes.from" data-fmt="raw">1981</span> to December 31, <span data-meta="quakes.to" data-fmt="raw">2025</span></dd></div>
         <div><dt>Box</dt><dd>33.2° to 34.9° N, 117.6° to 119.0° W</dd></div>
       </dl>
-      <p>Locations are the Hauksson–Yang–Shearer relocated catalog from the Southern California Earthquake Data Center: local earthquakes only, quarry blasts removed. Magnitudes are the Southern California Seismic Network's preferred magnitude. The floor applies before rounding. A circle marks an epicenter, not the area that shook.</p>
-      <p>During the Northridge replay, three lines show the USGS ShakeMap's modeled shaking for the 1994 mainshock at Modified Mercalli intensity VI, VII and VIII: strong, very strong and severe. That is modeled shaking for one earthquake, not damage, and not a statement about any building.</p>
+      <p>Locations are the <a href="#src-quakes">relocated catalog</a> of the Southern California Earthquake Data Center: local earthquakes only, quarry blasts removed. Magnitudes are the Southern California Seismic Network's preferred magnitude. The floor applies before rounding. A circle marks an epicenter, not the area that shook.</p>
+      <p>During the Northridge replay, three lines show the <a href="#src-shaking">USGS ShakeMap's</a> modeled shaking for the 1994 mainshock at Modified Mercalli intensity VI, VII and VIII: strong, very strong and severe. That is modeled shaking for one earthquake, not damage, and not a statement about any building.</p>
     </section>
 
     <section id="sources">
       <h2>Sources and licenses</h2>
-      <ul class="method-sources">
-        <li>
-          <h3>Building footprints</h3>
-          <p>County of Los Angeles, <a href="https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Countywide_Building_Outlines_(2020)/FeatureServer/0">Countywide Building Outlines (2020)</a>, features coded <code>Building</code>.</p>
-        </li>
-        <li>
-          <h3>Year built, address, units</h3>
-          <p>Los Angeles County Assessor, <a href="https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Assessor%20Parcel%20Data%20Roll%202026/FeatureServer/0">Assessor Parcel Data Roll 2026</a>, and County of Los Angeles <a href="https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0">parcel boundaries</a> for that roll.</p>
-        </li>
-        <li>
-          <h3>Liquefaction and landslide zones</h3>
-          <p class="method-cite">Modified from California Geological Survey, Webservice of Official Map of Seismic Hazard Zones (2026). © 2026 California Department of Conservation, California Geological Survey. All rights reserved.</p>
-          <p><a href="https://www.arcgis.com/home/item.html?id=fcf1ebfe19be49819a12c404d74b4a7d">CGS Liquefaction Zones</a> and <a href="https://www.arcgis.com/home/item.html?id=921a7c243d074fa081af2b9d19be0315">CGS Landslide Zones</a>, Seismic Hazards Program, California Geological Survey, California Department of Conservation; layers updated 2026-11-17, retrieved 2026-11-30.</p>
-        </li>
-        <li>
-          <h3>Fault zones</h3>
-          <p class="method-cite">Modified from California Geological Survey, Web Service of Official Maps of Alquist-Priolo Earthquake Fault Zones</p>
-          <p><a href="https://www.arcgis.com/home/item.html?id=29d2f0e222924896833b69ff1b6d2ca3">CGS Alquist Priolo Fault Zones</a>, Seismic Hazards Program, California Geological Survey, California Department of Conservation; updated 2026-11-17, retrieved 2026-11-30.</p>
-        </li>
-        <li>
-          <h3>Evaluated quadrangles</h3>
-          <p class="method-cite">Modified from Earthquake Zones of Required Investigation Maps and Reports, California Geological Survey, California Department of Conservation, 2025-11-19, California Geological Survey.</p>
-          <p><a href="https://www.arcgis.com/home/item.html?id=c61399145472450e8ee1ca93216f15e1">Earthquake Zones of Required Investigation Maps and Reports</a>; retrieved 2026-11-30. © 2025 Department of Conservation, California Geological Survey. All rights reserved. The State of California and the Department of Conservation make no representations or warranties regarding the accuracy of the data from which these maps were derived. For current official maps, go to the <a href="https://maps.conservation.ca.gov/cgs/EQZApp/">California Geological Survey</a>.</p>
-        </li>
-        <li>
-          <h3>Fault lines</h3>
-          <p>U.S. Geological Survey and California Geological Survey, <a href="https://www.usgs.gov/programs/earthquake-hazards/faults">Quaternary fault and fold database for the United States</a>, updated 2020-10-19. Public domain.</p>
-        </li>
-        <li>
-          <h3>County line</h3>
-          <p>U.S. Census Bureau, <a href="https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1">TIGERweb counties</a>, Los Angeles County (06037); retrieved 2026-11-30. Public domain.</p>
-        </li>
-        <li>
-          <h3>Earthquakes</h3>
-          <p>Hauksson, E., W. Yang and P. M. Shearer (2012), Waveform relocated earthquake catalog for Southern California (1981 to June 2011), <i>Bulletin of the Seismological Society of America</i> 102(5), 2239–2244, <a href="https://doi.org/10.1785/0120120010">doi:10.1785/0120120010</a>, with the catalog's updates through 2025.</p>
-          <p>Southern California Earthquake Data Center (SCEDC), Caltech, <a href="https://doi.org/10.7909/C3WD3XH1">doi:10.7909/C3WD3XH1</a>. Southern California Seismic Network, Caltech and USGS Pasadena, <a href="https://doi.org/10.7914/SN/CI">doi:10.7914/SN/CI</a>.</p>
-        </li>
-        <li>
-          <h3>Northridge shaking</h3>
-          <p>U.S. Geological Survey, ShakeMap Atlas, <a href="https://earthquake.usgs.gov/earthquakes/eventpage/ci3144585/shakemap/intensity">M 6.7 Northridge, January 17, 1994 (event ci3144585)</a>, intensity contours. Public domain. Shaking words from the USGS <a href="https://www.usgs.gov/programs/earthquake-hazards/modified-mercalli-intensity-scale">Modified Mercalli Intensity Scale</a>.</p>
-        </li>
-        <li>
-          <h3>Retrofit permits and programs</h3>
-          <p>City of Los Angeles Department of Building and Safety, on the City's open data portal. Building permits: <a href="https://data.lacity.org/d/pi9x-tg5x">2020 to present</a>, <a href="https://data.lacity.org/d/dyxf-7hc4">2010 to 2019</a> and <a href="https://data.lacity.org/d/e67z-kt2n">before 2010</a>. Program lists, counted only: <a href="https://data.lacity.org/d/dqq4-799r">Soft-Story Compliance</a> and <a href="https://data.lacity.org/d/ke3z-xgni">NDC Building Level</a>.</p>
-        </li>
-        <li>
-          <h3>Map</h3>
-          <p>Basemap: <a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>. Terrain: Terrain Tiles on AWS, built from USGS 3DEP and other public elevation data.</p>
-        </li>
-      </ul>
+      <dl class="method-sources">
+        <div id="src-footprints"><dt>Footprints</dt><dd><a href="https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Countywide_Building_Outlines_(2020)/FeatureServer/0">Countywide Building Outlines (2020)</a>, County of Los Angeles. Features coded <code>Building</code>.</dd></div>
+        <div id="src-year"><dt>Year built, address, units</dt><dd><a href="https://services.arcgis.com/RmCCgQtiZLDCtblq/arcgis/rest/services/Assessor%20Parcel%20Data%20Roll%202026/FeatureServer/0">Assessor Parcel Data Roll 2026</a>, Los Angeles County Assessor, on the County's <a href="https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0">parcel boundaries</a>.</dd></div>
+      </dl>
+      <dl class="method-sources">
+        <div id="src-zones"><dt>Liquefaction and landslide zones</dt><dd><a href="https://www.arcgis.com/home/item.html?id=fcf1ebfe19be49819a12c404d74b4a7d">CGS Liquefaction Zones</a>, <a href="https://www.arcgis.com/home/item.html?id=921a7c243d074fa081af2b9d19be0315">CGS Landslide Zones</a>, Seismic Hazards Program. Updated 2026-11-17, retrieved 2026-11-30.
+          <p class="method-legal">Modified from California Geological Survey, Webservice of Official Map of Seismic Hazard Zones (2026). © 2026 California Department of Conservation, California Geological Survey. All rights reserved.</p></dd></div>
+        <div id="src-fault-zones"><dt>Fault zones</dt><dd><a href="https://www.arcgis.com/home/item.html?id=29d2f0e222924896833b69ff1b6d2ca3">CGS Alquist Priolo Fault Zones</a>, Seismic Hazards Program. Updated 2026-11-17, retrieved 2026-11-30.
+          <p class="method-legal">Modified from California Geological Survey, Web Service of Official Maps of Alquist-Priolo Earthquake Fault Zones. © 2026 California Department of Conservation, California Geological Survey. All rights reserved.</p></dd></div>
+        <div id="src-quads"><dt>Evaluated quadrangles</dt><dd><a href="https://www.arcgis.com/home/item.html?id=c61399145472450e8ee1ca93216f15e1">Earthquake Zones of Required Investigation Maps and Reports</a>. Retrieved 2026-11-30.
+          <p class="method-legal">Modified from Earthquake Zones of Required Investigation Maps and Reports, California Geological Survey, California Department of Conservation, 2025-11-19, California Geological Survey. © 2025 Department of Conservation, California Geological Survey. All rights reserved. The State of California and the Department of Conservation make no representations or warranties regarding the accuracy of the data from which these maps were derived. For current official maps, go to the <a href="https://maps.conservation.ca.gov/cgs/EQZApp/">California Geological Survey</a>.</p></dd></div>
+      </dl>
+      <dl class="method-sources">
+        <div id="src-faults"><dt>Fault lines</dt><dd><a href="https://www.usgs.gov/programs/earthquake-hazards/faults">Quaternary fault and fold database for the United States</a>, U.S. Geological Survey and California Geological Survey. Updated 2020-10-19. Public domain.</dd></div>
+        <div id="src-quakes"><dt>Earthquakes</dt><dd>Southern California Earthquake Data Center, Caltech, <a href="https://doi.org/10.7909/C3WD3XH1">doi:10.7909/C3WD3XH1</a>. Southern California Seismic Network, Caltech and USGS Pasadena, <a href="https://doi.org/10.7914/SN/CI">doi:10.7914/SN/CI</a>.
+          <p class="method-legal">Hauksson, E., W. Yang and P. M. Shearer (2012), Waveform relocated earthquake catalog for Southern California (1981 to June 2011), <i>Bulletin of the Seismological Society of America</i> 102(5), 2239–2244, <a href="https://doi.org/10.1785/0120120010">doi:10.1785/0120120010</a>, with the catalog's updates through 2025.</p></dd></div>
+        <div id="src-shaking"><dt>Northridge shaking</dt><dd><a href="https://earthquake.usgs.gov/earthquakes/eventpage/ci3144585/shakemap/intensity">ShakeMap Atlas, M 6.7 Northridge, January 17, 1994 (event ci3144585)</a>, U.S. Geological Survey. Shaking words from its <a href="https://www.usgs.gov/programs/earthquake-hazards/modified-mercalli-intensity-scale">Modified Mercalli Intensity Scale</a>. Public domain.</dd></div>
+      </dl>
+      <dl class="method-sources">
+        <div id="src-permits"><dt>Retrofit permits</dt><dd>Building permits <a href="https://data.lacity.org/d/pi9x-tg5x">2020 to present</a>, <a href="https://data.lacity.org/d/dyxf-7hc4">2010 to 2019</a> and <a href="https://data.lacity.org/d/e67z-kt2n">before 2010</a>, City of Los Angeles Department of Building and Safety.</dd></div>
+        <div id="src-programs"><dt>Retrofit program lists</dt><dd><a href="https://data.lacity.org/d/dqq4-799r">Soft-Story Compliance</a>, <a href="https://data.lacity.org/d/ke3z-xgni">NDC Building Level</a>, same department. Counted only.</dd></div>
+      </dl>
+      <dl class="method-sources">
+        <div id="src-basemap"><dt>Basemap</dt><dd><a href="https://openfreemap.org/">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</dd></div>
+        <div id="src-terrain"><dt>Terrain</dt><dd><a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a> on AWS, built from USGS 3DEP and other public elevation data.</dd></div>
+        <div id="src-county"><dt>County line</dt><dd><a href="https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1">TIGERweb counties</a>, U.S. Census Bureau. Retrieved 2026-11-30. Public domain.</dd></div>
+      </dl>
       <p class="small method-foot"><a href="./">Map</a> · Data built <span data-meta="built">2026-11-30</span></p>
     </section>
   </main>

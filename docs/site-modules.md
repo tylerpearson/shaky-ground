@@ -362,6 +362,8 @@ export function renderRail(root, meta, milestones)
   columns, each carrying its sentence for a screen reader. It is one tab stop: the arrows,
   Home and End move along the columns, focus shows the column's tooltip, Escape puts it
   away. The axis and the zone rows are `aria-hidden` (they repeat the sentences).
+- A milestone's source is `<a class="src">` with `source.name` as its text, appended to the
+  sentence's `<p>` (not a line of its own); its `aria-label` is `Source: {name}`.
 - `site/method.html`, `js/method.js` and `css/method.css` belong to the Method page;
   `method.js` fills `[data-meta]` spans from meta.json and, when the tab came from the map,
   turns links back to the map into a history step so the reader's block is still open.
@@ -398,6 +400,7 @@ Use the tokens; do not redeclare colors. Shared classes from `app.css` any modul
 | `.display` | Condensed heavy numerals (readout, milestone year): 28/1, width 62%, weight 700. |
 | `.small` | 12/1.35. |
 | `.axis` | 11/1.2, width 80%, weight 500, tabular. |
+| `.src` | A source label after a claim: 12px `--ink-2`, no wrap inside a name. On the link, or on a span holding several links (design.md section 11). |
 | `.swatch` | A 10px square; set `background`. `.swatch[data-hatch]` draws the hatch. |
 | `.tip` | The tooltip box (see `tip.js`). |
 | `.sr-only` | Visually hidden. |
