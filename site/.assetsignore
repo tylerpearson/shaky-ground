@@ -1,0 +1,3 @@
+# PMTiles archives are served from R2 by worker/index.js (byte ranges), not as static assets.
+data/*.pmtiles
+data/buildings/*.pmtiles

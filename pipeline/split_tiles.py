@@ -1,8 +1,8 @@
-"""Split one tippecanoe .mbtiles into regional archives by each tile's z10 ancestor.
+"""Split one tippecanoe .mbtiles into regional archives by each tile's z12 ancestor.
 
 Usage: python3 -I pipeline/split_tiles.py SOURCE.mbtiles OUT_DIR
 Writes OUT_DIR/<x>-<y>.mbtiles per region (XYZ x/y at REGION_ZOOM) and OUT_DIR/index.json:
-  { "zoom": 10, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...] }
+  { "zoom": 12, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...] }
 tiles.sh converts each regional .mbtiles to .pmtiles.
 """
 import json
@@ -11,7 +11,9 @@ import sqlite3
 import sys
 from pathlib import Path
 
-REGION_ZOOM = 10
+# z12 regions keep the densest archive (downtown and the basin) under the 25 MiB per-file
+# limit of Cloudflare static assets; z10 regions reached 84 MB and z11 regions 28 MB.
+REGION_ZOOM = 12
 
 
 def region_of(z, x, tms_y):

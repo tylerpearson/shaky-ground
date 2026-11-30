@@ -37,18 +37,14 @@ Then open http://localhost:5174.
 
 ## Deploy
 
-`.github/workflows/pages.yml` publishes `site/` to GitHub Pages. Once, in the repository
-settings, set Pages > Build and deployment > Source to "GitHub Actions".
-
-`site/data/` is not in `main`. After every data build, publish it:
+The site runs on Cloudflare at https://shakyground.typearson.dev (`wrangler.jsonc`). Once,
+log in with `npx wrangler login`. Then, after any code or data change:
 
 ```bash
-tools/publish_data.sh [remote]   # remote defaults to origin
+tools/deploy.sh             # checks site/data/, uploads changed .pmtiles to R2, deploys
+tools/deploy.sh --dry-run   # the checks and a wrangler dry run, no upload
 ```
 
-This replaces the orphan branch `site-data` on the remote with a single commit of `site/data/`
-by force-push, and fails when a file is over 100 MB or `site/` is over 1 GB.
-
-The workflow runs on every push to `main` and checks `site-data` out into `site/data/`. After a
-data-only publish, run it by hand with `gh workflow run pages.yml`. It fails until `site-data`
-exists on the remote.
+The map's PMTiles archives are read by byte range, which Cloudflare static assets don't serve,
+so they live in the R2 bucket `shaky-ground-data` and `worker/index.js` serves them with
+ranges. Everything else in `site/` is a static asset. Every file must be under 25 MiB.

@@ -271,18 +271,17 @@ decimals. USGS data, public domain.
 ### Tiles
 | Archive | Zooms | Layers |
 |---|---|---|
-| `site/data/buildings/<z10x>-<z10y>.pmtiles` + `buildings/index.json` | z14–16 | `buildings`; footprints under `config.TINY_M2` dropped below z15 |
+| `site/data/buildings/<z12x>-<z12y>.pmtiles` + `buildings/index.json` | z14–16 | `buildings`; footprints under `config.TINY_M2` dropped below z15 |
 | `site/data/cells.pmtiles` | z8–13 | `cells` |
 | `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `liq-edge`, `slide`, `ap`, `noeval`, `faults` |
 
-`buildings/index.json` = `{"zoom": 10, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...]}`.
-Every archive < 90 MB; all of `site/` < 1 GB.
+`buildings/index.json` = `{"zoom": 12, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...]}`.
+Every file < 25 MiB (Cloudflare's static-asset limit; archives are split by z12 tile for it:
+by z10 the central ones were ~84 MB, by z11 one was 28 MB); all of `site/` < 1 GB.
 Building tiles leave out `a` and use a coarser coordinate grid than tippecanoe's default
 (`--full-detail=11 --low-detail=10`: ~0.3 m at z16, ~1.2 m at z15, ~2.4 m at z14, all under
-a screen pixel); at the default, central LA (`175-408`) was 103 MB. The two central archives
-are ~84 MB, so the next lever, if the data grows, is dropping `addr` from the tiles (−10%) and
-reading it from the block file. `tiles.sh` fails rather than ship an archive ≥ 90 MB or a
-`site/` ≥ 1 GB. It also strips tippecanoe's recorded command line and path-based
+a screen pixel); at the default, central LA as one z10 archive was 103 MB. `tiles.sh` fails
+rather than ship an archive ≥ 26,000,000 bytes or a `site/` ≥ 1 GB. It also strips tippecanoe's recorded command line and path-based
 name/description from every archive (`pipeline/tile_metadata.py`) and fails if a local path
 remains. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms`,
 drop rate 1, no feature limit) never drop a feature, but below z13 polygons are simplified to
@@ -300,7 +299,18 @@ date of the quake or, for 2015, of council adoption. Claims and caveats are in
 
 Static ES modules, no build step, MapLibre GL 5 + pmtiles from jsDelivr with SRI, as in
 la-city-map. Basemap OpenFreeMap + AWS terrarium terrain. `site/data/` is generated and
-git-ignored on `main`; it is published on the orphan branch `site-data`.
+git-ignored on `main`.
+
+## Hosting (Cloudflare)
+
+`wrangler.jsonc`: one Worker, `shaky-ground`, at `shakyground.typearson.dev`.
+- `site/` is served as static assets, except the PMTiles archives (`site/.assetsignore`).
+- The archives live in the R2 bucket `shaky-ground-data`, keyed by their path under `data/`
+  (`cells.pmtiles`, `zones.pmtiles`, `buildings/<x>-<y>.pmtiles`). `*.pmtiles` paths run the
+  Worker first (`run_worker_first`); `worker/index.js` answers from R2 with byte ranges (206),
+  because static assets answer a Range request with the whole file.
+- `tools/deploy.sh` checks `site/data/`, uploads changed archives (`tools/upload_tiles.sh`,
+  tracked in `data/build/r2-uploaded.txt`), then runs `wrangler deploy`.
 
 Modules (`site/js/`): `main.js` (wiring + URL state), `data.js` (fetch + caches), `tiles.js`
 (`regional://` protocol), `map.js` (sources/layers/camera/pick), `era.js` (palette, labels: `ERAS`, `UNKNOWN`, `ZONES`, `HATCH`, `STIPPLE`, `MAP`, `eraOf`, `eraColor`, `zonesOf`, `eraColorExpression`, `cellEraColorExpression`; spec in `docs/design.md`),

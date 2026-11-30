@@ -1,7 +1,7 @@
 // The map's data sources: PMTiles archives, and small GeoJSON files. Archives stream by HTTP
 // Range request; where the host can't serve byte ranges, each archive is read whole, once.
 //   pmtilesSource(url)          one archive, as a pmtiles:// source URL
-//   regionalSource(name, dir)   a set of archives split by z10 tile (dir/index.json lists them),
+//   regionalSource(name, dir)   a set of archives split by the index.zoom tile (dir/index.json lists them),
 //                               as one regional://<name> source URL
 //   warmRegion(name, bounds)    fetch the headers of a set's archives under a lon/lat box ahead of
 //                               its tiles

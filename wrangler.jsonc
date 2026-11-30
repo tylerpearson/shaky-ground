@@ -1,0 +1,18 @@
+// Shaky Ground on Cloudflare at shakyground.typearson.dev. Deploy with tools/deploy.sh.
+// site/ (code, block and search files) is served as static assets. The PMTiles archives are read
+// by byte range, which static assets cannot serve, so *.pmtiles paths run the Worker
+// (worker/index.js) first and come from the R2 bucket shaky-ground-data.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "shaky-ground",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "none",
+    "run_worker_first": ["/data/*.pmtiles", "/data/buildings/*.pmtiles"]
+  },
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "shaky-ground-data" }],
+  "routes": [{ "pattern": "shakyground.typearson.dev", "custom_domain": true }],
+  "workers_dev": false
+}

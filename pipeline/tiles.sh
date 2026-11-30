@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Tile the build output (pipeline/join.py, build.py, zones.py) for the map:
-#   site/data/buildings/<x>-<y>.pmtiles  z14-16 footprints, one archive per z10 region,
+#   site/data/buildings/<x>-<y>.pmtiles  z14-16 footprints, one archive per z12 region,
 #                                        layer "buildings"; join.py tags footprints under
 #                                        config.TINY_M2 m2 to start at z15; the "a" (area)
 #                                        prop is left out of the tiles
@@ -12,7 +12,7 @@
 #                                        the map overzooms z13 (full detail) beyond it
 #                                        (skipped, with a warning, when data/build/zones is missing)
 # The metadata of every archive built is then stripped of local paths
-# (pipeline/tile_metadata.py). Every archive must stay under 90 MB and site/ under 1 GB.
+# (pipeline/tile_metadata.py). Every file must stay under 25 MiB (Cloudflare static assets) and site/ under 1 GB.
 # Needs tippecanoe and pmtiles (with the `edit` subcommand).
 # Usage: pipeline/tiles.sh [all|cells|zones|buildings]   (default all; one target skips the
 #        others, e.g. `zones` rebuilds zones.pmtiles without the long buildings step)
@@ -27,7 +27,7 @@ case "$TARGET" in all|cells|zones|buildings) ;; *) usage ;; esac
 BUILD=data/build
 OUT=site/data
 TMP="$PWD/$BUILD/tiles-tmp"  # absolute: tippecanoe requires it
-MAX_ARCHIVE_BYTES=90000000   # stay well under GitHub's 100 MB file limit
+MAX_ARCHIVE_BYTES=26000000   # under Cloudflare's 25 MiB (26,214,400-byte) static-asset file limit
 MAX_SITE_BYTES=1000000000    # GitHub Pages limit
 
 rm -rf "$TMP"
@@ -91,7 +91,7 @@ build_buildings() {
     --no-tiny-polygon-reduction --hilbert --exclude=a "${BUILDING_DETAIL[@]}" \
     "$BUILD/buildings.ndjson"
 
-  echo "buildings: splitting by z10 region" >&2
+  echo "buildings: splitting by z12 region" >&2
   python3 -I pipeline/split_tiles.py "$TMP/buildings.mbtiles" "$TMP/regions"
   rm "$TMP/buildings.mbtiles"
 
