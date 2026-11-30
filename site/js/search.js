@@ -6,7 +6,7 @@
 // made elsewhere (show).
 import { h } from "./dom.js";
 import { UNKNOWN_LABEL, eraColor } from "./era.js";
-import { zipOf } from "./data.js";
+import { placeName } from "./card.js";
 
 const LIMIT = 8;
 const MIN_CHARS = 2;
@@ -46,7 +46,8 @@ function normalize(folded) {
 }
 
 const houseNumber = (addr) => parseInt(addr ?? "", 10);
-const labelOf = (record) => [record.addr, record.city].filter(Boolean).join(", ");
+// "address, City": what a row says, and what two rows must not share without their ZIPs.
+const labelOf = ({ addr, city }) => placeName({ addr, city });
 
 // Folded "{address} {city}" per record, without the unit, built once per shard.
 const keys = new WeakMap();
@@ -105,23 +106,26 @@ function rank(records, q) {
 }
 
 // The query as typed and with its words abbreviated: the roll mostly abbreviates
-// ("Colorado Blvd") but not always ("1000 Lake Street"), so both are tried.
+// ("Colorado Blvd") but not always ("1000 Lake Street"), so both are tried. null, for no
+// list at all, while the text is too short to search or to name its shard.
 async function lookup(text, data) {
   const typed = fold(clean(text));
   const queries = [...new Set([typed, normalize(typed)])].filter((q) => q.length >= MIN_CHARS);
-  if (!queries.length) return null;
   const found = new Set();
+  let searched = false;
   for (const q of queries) {
     const records = await data.searchEntries(q).catch(() => []);
+    if (!records) continue;
+    searched = true;
     for (const r of match(records, q)) found.add(r);
   }
-  return rank([...found], typed);
+  return searched ? rank([...found], typed) : null;
 }
 
 /**
  * initSearch({ input, list, onPick, data }) -> { show(text) }
- *   show(text)  puts the selected building's "address, City" in the field, or empties it
- *               (null), without searching
+ *   show(text)  puts the selected building's place (card.js placeName) in the field, or
+ *               empties it (null), without searching
  */
 export function initSearch({ input, list, onPick, data }) {
   let matches = [];
@@ -145,8 +149,7 @@ export function initSearch({ input, list, onPick, data }) {
   };
 
   const row = (record, i, withZip) => {
-    const zip = withZip && record.blk ? ` ${zipOf(record.blk)}` : "";
-    const city = record.city ? `${record.city}${zip}` : zip.trim();
+    const city = placeName({ city: record.city, blk: withZip ? record.blk : null });
     const built = record.yb ? `built ${record.yb}` : "year not recorded";
     return h("li", {
       id: optionId(i), role: "option", "aria-selected": String(i === active), class: i === active ? "active" : null,
@@ -184,7 +187,7 @@ export function initSearch({ input, list, onPick, data }) {
   const pick = (i) => {
     const record = matches[i];
     if (!record) return;
-    input.value = labelOf(record);
+    input.value = placeName(record);
     matches = [];
     close();
     onPick(record);

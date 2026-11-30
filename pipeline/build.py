@@ -12,7 +12,8 @@ Writes (see docs/architecture.md):
 A --limit-bbox run of join.py gives a bbox-sized build here too.
 
 The build fails (exit 1) when a check below does not hold: no block face spans more than
-MAX_FACE_M corner to corner, and join.json's retroParcels equals meta.json retro.buildings.
+MAX_FACE_M corner to corner, join.json's retroParcels equals meta.json retro.buildings, and
+every footprint is either in a meta.json byCity row or counted in join.json noJurisdiction.
 """
 import json
 import math
@@ -50,6 +51,10 @@ def check(join_summary, faces, meta):
     if join_summary.get("retroParcels") != meta["retro"]["buildings"]:
         errors.append(f"join.json retroParcels {join_summary.get('retroParcels')} != "
                       f"meta.json retro.buildings {meta['retro']['buildings']}")
+    grouped = sum(row["n"] for row in meta["byCity"])
+    if grouped + join_summary.get("noJurisdiction", 0) != meta["buildings"]:
+        errors.append(f"byCity n {grouped} + join.json noJurisdiction "
+                      f"{join_summary.get('noJurisdiction')} != buildings {meta['buildings']}")
     return errors
 
 
@@ -102,7 +107,8 @@ def main():
     log(start, f"search: {sum(map(len, out.values())):,} addresses in {len(out)} shards")
 
     join_summary = json.loads((config.BUILD / "join.json").read_text())
-    result = meta.result(join_summary, config.SITE_DATA / "quakes.json")
+    result = meta.result(join_summary, config.SITE_DATA / "quakes.json",
+                         config.RAW / "retrofits.meta.json")
     (config.SITE_DATA / "meta.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
     log(start, "meta.json")
     print(json.dumps({k: result[k] for k in ("buildings", "matchRate", "headline", "retro")}), file=sys.stderr)

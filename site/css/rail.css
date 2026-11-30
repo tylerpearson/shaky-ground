@@ -42,7 +42,11 @@
 .era-axis:last-of-type { margin-right: 0; }
 .era-tick { position: absolute; top: 4px; right: 0; transform: translateX(50%); }
 .era-none-label { position: absolute; top: 4px; right: 0; white-space: nowrap; }
-.era-row-label { align-self: center; color: var(--ink-2); white-space: nowrap; }
+/* Two lines at most, so a cell reads with its column: the era, the share, the row's words. */
+.era-row-label { align-self: center; padding-right: var(--s-1); color: var(--ink-2); }
+.era-grid .zc { line-height: 28px; }
+.era-tip { max-width: 30ch; }
+.era-tip b { font-weight: 700; }
 
 /* ---------- By place ---------- */
 .place-table { width: 100%; border-collapse: separate; border-spacing: 0 2px; table-layout: fixed; }
@@ -51,6 +55,18 @@
 .place-table thead th { padding: 0 0 var(--s-1); font-weight: 600; color: var(--ink); text-align: center; vertical-align: bottom; white-space: nowrap; }
 .place-table thead th:first-child { text-align: left; }
 .place-table thead th:nth-child(2) { padding-right: var(--s-2); text-align: right; }
+/* Each header is the control that sorts by it; the sorted one carries a small triangle. */
+.sort {
+  position: relative; max-width: 100%; min-height: 24px; padding: 0; border: 0; border-radius: 0;
+  font: inherit; font-weight: inherit; text-align: inherit; cursor: pointer;
+}
+.sort:hover { text-decoration: underline; text-underline-offset: 2px; }
+th[aria-sort] .sort::after {
+  content: ""; position: absolute; left: 50%; bottom: -5px; margin-left: -3px;
+  border: 3px solid transparent; border-top: 4px solid currentColor; border-bottom: 0;
+}
+th[aria-sort="ascending"] .sort::after { border-top: 0; border-bottom: 4px solid currentColor; }
+.place-table thead th:first-child .sort::after { left: 3px; }
 .place-table th, .place-table td { height: 28px; padding: 0; }
 .place-table tbody th { padding-right: var(--s-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 400; text-align: left; }
 .place-table .place-n { padding-right: var(--s-2); text-align: right; color: var(--ink-2); font-size: var(--t-12); }
@@ -58,11 +74,14 @@
 .place-more { flex: none; min-height: 32px; padding: 0 var(--s-3); border-color: var(--ink); color: var(--ink); }
 .place-more:hover { background: var(--wash); }
 
-/* ---------- Code milestones ---------- */
+/* ---------- Milestones ---------- */
 .milestones { margin: 0; padding: 0; list-style: none; }
 .milestones li { display: grid; grid-template-columns: 64px minmax(0, 1fr); padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
 .milestones li:first-child { border-top: 0; padding-top: 0; }
-.milestone-year { padding-top: 1px; }
+.milestone-year { display: block; padding-top: 1px; }
+/* The era that ends in the milestone's year and the one after it, joined edge to edge. */
+.era-pair { display: flex; width: 40px; margin-top: var(--s-2); outline: 1px solid var(--edge); outline-offset: -1px; }
+.era-pair i { flex: 1; height: 8px; }
 .milestones h3 { margin: 0; font-size: var(--t-14); font-weight: 600; line-height: 1.2; }
 .milestones p { margin: var(--s-1) 0 var(--s-1); text-wrap: pretty; max-width: 65ch; }
 .milestones a { color: var(--ink-2); }
@@ -75,6 +94,7 @@
 /* Phone: 44px targets from padding, not bigger type. */
 @media (max-width: 820px) {
   .place-more { min-height: 44px; }
+  .sort::before { content: ""; position: absolute; inset: -10px 0; } /* a 24px header, a 44px target */
   .milestones a, .rail-foot a { display: inline-block; padding: 14px 0; margin: -14px 0; }
 }
 

@@ -15,6 +15,11 @@ regulatory map. The noeval layer covers all unmapped ground, built or not: every
 quad cell meeting the clip box, less the parts the (axis-aligned rectangular) "all"/"ll" quad
 polygons cover. The map draws water above it.
 
+It also writes site/data/outside.json, everything outside the county for the map's mask: one
+GeoJSON Feature whose Polygon has the world box (WORLD) as ring 0 and every ring of the
+TIGERweb county outline (data/raw/zones/county.geojson: mainland and islands, about three
+miles offshore) after it, wound the other way, at 5 decimals.
+
 Fault props: age 0 historic, 1 latest Quaternary (<15 ka), 2 late Quaternary (<130 ka),
 3 undifferentiated Quaternary (<1.6 Ma); slip (mm/yr) 0 >5, 1 1-5, 2 0.2-1, 3 <0.2, omitted
 when unspecified; inf 1 when the trace is inferred or approximately located.
@@ -52,6 +57,8 @@ QUAD = 0.125          # a 7.5' quadrangle in degrees
 SHZ_TYPES = ("all", "ll")
 SIMPLIFY = 1e-5       # Douglas-Peucker tolerance in degrees for tile output
 FAULT_PAD = 0.05      # fault traces are cut to COUNTY_BBOX grown by this many degrees
+OUTSIDE = config.SITE_DATA / "outside.json"
+WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]  # counterclockwise
 
 LAYER_BITS = (("liq", config.LIQ), ("slide", config.SLIDE), ("ap", config.AP))
 EVAL = 16             # internal bit: inside a quad with a Seismic Hazard Zone map
@@ -342,12 +349,41 @@ def noeval_features(clip):
             yield {"type": "Feature", "properties": props, "geometry": geom}
 
 
+# ---------- outside the county ----------
+
+def signed_area(ring):
+    """Shoelace area in square degrees; positive when counterclockwise."""
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:])) / 2
+
+
+def outside_feature(county):
+    """The world box with every county ring cut out of it (see the module docstring). The
+    county polygons have no holes; one with a hole would need nested rings, so it fails."""
+    rings = [WORLD]
+    for poly in geo.rings_of(county):
+        if len(poly) != 1:
+            raise ValueError("county polygon with a hole")
+        ring = [[round(x, 5), round(y, 5)] for x, y, *_ in poly[0]]
+        ring = [pt for i, pt in enumerate(ring) if i == 0 or pt != ring[i - 1]]
+        if signed_area(ring) > 0:
+            ring.reverse()
+        rings.append(ring)
+    return {"type": "Feature", "properties": {}, "geometry": {"type": "Polygon", "coordinates": rings}}
+
+
+def write_outside():
+    feat = outside_feature(read_features("county")[0]["geometry"])
+    OUTSIDE.write_text(json.dumps(feat, separators=(",", ":")))
+    return len(feat["geometry"]["coordinates"]) - 1
+
+
 def main(clip=config.COUNTY_BBOX):
     for name, feats in (("liq", zone_features("liq", clip)), ("slide", zone_features("slide", clip)),
                         ("ap", zone_features("ap", clip)), ("faults", fault_features(clip)),
                         ("noeval", noeval_features(clip))):
         t = time.time()
         print(f"{name}: {write_ndjson(name, feats):,} features ({time.time() - t:.1f}s)", flush=True)
+    print(f"outside: world box less {write_outside()} county rings", flush=True)
 
 
 if __name__ == "__main__":

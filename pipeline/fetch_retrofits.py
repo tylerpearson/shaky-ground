@@ -43,7 +43,18 @@ A record means a permit was issued, not that work was finished or that a retrofi
 required; status_desc is kept so the site can tell them apart.
 
 Writes data/raw/retrofits.json {apn: [{"y", "k", "p", "s"}]} and retrofits.meta.json.
-Usage: python3 -I pipeline/fetch_retrofits.py [--review PATH.tsv]
+
+Program lists: the City's own lists of buildings in each mandatory program are read for
+counts only (no rows are stored), into retrofits.meta.json "program" (PROGRAMS):
+  softStory  dqq4-799r "Building and Safety - Soft-Story Compliance (P)": rows listed, rows
+             with a certificate-of-compliance date (cofc_issued) = "certified";
+  concrete   ke3z-xgni "Building and Safety - NDC Building Level (P)": rows listed, rows
+             with a work-completion date (work_completion) = "completed".
+One row is one building; a large complex lists each building at the same address. Neither
+dataset states a license (attribution "TSB"). The permit join does not use these lists.
+
+Usage: python3 -I pipeline/fetch_retrofits.py [--review PATH.tsv] [--program-only]
+  --program-only refreshes only the program counts in retrofits.meta.json.
 """
 import json
 import re
@@ -122,6 +133,41 @@ def soql_get(dataset, params):
             if attempt == 5:
                 raise
             time.sleep(2 ** attempt)
+
+
+PROGRAMS = {"softStory": ("dqq4-799r", "certified", "cofc_issued"),
+            "concrete": ("ke3z-xgni", "completed", "work_completion")}
+
+
+def program_counts():
+    """{"asOf", "softStory": {"listed", "certified"}, "concrete": {"listed", "completed"}},
+    or None (with a warning) when a list does not answer as described."""
+    out = {"asOf": config.today()}
+    for name, (dataset, label, column) in PROGRAMS.items():
+        try:
+            rows = soql_get(dataset, {"$select": f"count(*) as listed, count({column}) as {label}"})
+            row = rows[0]
+            counts = {k: int(row[k]) for k in ("listed", label)}
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            print(f"warning: program list {dataset} unreadable ({e}); program counts left out",
+                  file=sys.stderr)
+            return None
+        if len(rows) != 1 or not 0 < counts[label] <= counts["listed"]:
+            print(f"warning: program list {dataset} answered {rows!r}; program counts left out",
+                  file=sys.stderr)
+            return None
+        out[name] = counts
+    return out
+
+
+def store_program(meta):
+    """Put the program counts and their sources in meta (dropped when unreadable)."""
+    meta.pop("program", None)
+    program = program_counts()
+    if program:
+        meta["program"] = program
+        meta["programSources"] = {name: BASE.format(ds) for name, (ds, *_) in PROGRAMS.items()}
+    return meta
 
 
 def fetch_candidates(dataset):
@@ -236,6 +282,11 @@ def build_meta(candidates, reasons, records, dropped_sup):
 
 
 def main(argv):
+    if "--program-only" in argv:
+        meta = store_program(json.loads(META.read_text()))
+        META.write_text(json.dumps(meta, indent=1))
+        print(f"program: {meta.get('program')}", file=sys.stderr)
+        return
     review_path = argv[argv.index("--review") + 1] if "--review" in argv else None
     review = [] if review_path else None
     seen = fetch_all()
@@ -247,7 +298,7 @@ def main(argv):
         out.setdefault(r["apn"], []).append({"y": r["y"], "k": r["k"], "p": r["p"], "s": r["s"]})
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(out, separators=(",", ":")))
-    meta = build_meta(len(seen), reasons, kept, len(records) - len(kept))
+    meta = store_program(build_meta(len(seen), reasons, kept, len(records) - len(kept)))
     META.write_text(json.dumps(meta, indent=1))
     if review_path:
         Path(review_path).write_text("".join("\t".join(row) + "\n" for row in review))

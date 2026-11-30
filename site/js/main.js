@@ -12,6 +12,7 @@ import { createTip, buildingTip, cellTip } from "./tip.js";
 import { initReplay } from "./replay.js";
 import { initBlock, openBlock, openBuilding, close, selectedBuilding } from "./block.js";
 import { initSearch } from "./search.js";
+import { placeName } from "./card.js";
 import { renderRail } from "./rail.js";
 import { h } from "./dom.js";
 
@@ -25,6 +26,15 @@ const DEFAULTS = {
 };
 const $ = (selector) => document.querySelector(selector);
 
+// The px an overlay takes from the left of a frame: none when it does not lie over it (the
+// key sits over the map's corner on the desktop and under the map on the phone).
+function overlapFromLeft(overlay, frame) {
+  const o = overlay.getBoundingClientRect();
+  const f = frame.getBoundingClientRect();
+  const over = o.bottom > f.top && o.top < f.bottom && o.right > f.left && o.left < f.right;
+  return over ? o.right - f.left : 0;
+}
+
 async function start() {
   const url = parseHash(location.hash);
   const state = createStore({
@@ -36,7 +46,7 @@ async function start() {
 
   // The map starts on its tiles while the JSON loads.
   const map = openMap($("#map"), {
-    tiles: TILES, camera: url.camera, covered: () => ({ bottom: drawer.covers }),
+    tiles: TILES, camera: url.camera, covered: () => ({ bottom: drawer.covers, left: overlapFromLeft($("#key"), $("#map")) }),
   });
   if (!map) {
     loading.then((data) => renderRail($("#rail-body"), data.meta, data.milestones), noData);
@@ -80,7 +90,7 @@ async function start() {
   state.subscribe((s, prev) => {
     if (!changed(s, prev, "building")) return;
     const b = selectedBuilding();
-    search.show(b?.addr ? [b.addr, b.city].filter(Boolean).join(", ") : null);
+    search.show(b?.addr ? placeName(b) : null);
   });
 
   renderRail($("#rail-body"), data.meta, data.milestones);

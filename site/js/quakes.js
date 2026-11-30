@@ -3,7 +3,12 @@
 // No DOM, no map. Mark formulas: docs/design.md section 7.
 
 const MAX_LIFE = 7; // seconds of wall-clock time the largest mark stays on screen
-const MAX_MARKS = 4000; // newest marks kept per frame
+const MAX_MARKS = 4000; // newest marks kept per frame (the Northridge window holds 1,906)
+// The residue a kept mark settles to: opacity, and radius as a share of the base radius
+// (0.72 x base is 40% of the grown peak, 1.8 x base).
+const FLOOR_O = 0.22;
+const FLOOR_R = 0.72;
+const SETTLE_A = 1 - Math.sqrt(FLOOR_O); // the age at which (1 - a)^2 reaches the floor
 
 const lifeOf = (mag) => Math.min(MAX_LIFE, Math.max(0.6, 0.6 + 1.4 * (mag - 2)));
 const radiusOf = (mag) => 2.5 * 1.55 ** (mag - 2);
@@ -57,21 +62,36 @@ export function createCatalog(json) {
     // The marks on the map when the playhead is at `time` and the clock runs `speed` catalog
     // seconds per wall-clock second. A quake's age is wall-clock seconds since it happened,
     // over its life. Oldest first, so the newest draw on top. Same object every call.
-    marks(time, speed, { grow = true } = {}) {
+    // `keep` ({ start, end } in epoch seconds, or null): quakes in that span do not leave
+    // when their life ends but settle at the residue floor, so the sequence builds up.
+    marks(time, speed, { grow = true, keep = null } = {}) {
       const hi = after(time);
-      const lo = after(time - MAX_LIFE * speed);
+      let lo = after(time - MAX_LIFE * speed);
+      if (keep) lo = Math.min(lo, after(Math.ceil(keep.start) - 1));
+      const kept = (i) => keep !== null && t[i] >= keep.start && t[i] < keep.end;
       let count = 0;
       for (let i = hi - 1; i >= lo && count < MAX_MARKS; i--) {
-        if ((time - t[i]) / speed < life[i]) count++;
+        if ((time - t[i]) / speed < life[i] || kept(i)) count++;
       }
       let k = count;
       for (let i = hi - 1; i >= lo && k > 0; i--) {
         const a = (time - t[i]) / speed / life[i];
-        if (a >= 1) continue;
+        const stays = kept(i);
+        if (a >= 1 && !stays) continue;
         k--;
         marks.ids[k] = i;
-        marks.r[k] = grow ? r0[i] * (1 + 0.8 * a) : r0[i];
-        marks.o[k] = (1 - a) * (1 - a);
+        const r = grow ? r0[i] * (1 + 0.8 * Math.min(1, a)) : r0[i];
+        const o = (1 - Math.min(1, a)) ** 2;
+        if (!stays || o >= FLOOR_O) {
+          marks.r[k] = r;
+          marks.o[k] = o;
+        } else {
+          // Past the moment its fade meets the floor, the mark shrinks to the floor's size.
+          const s = Math.min(1, (a - SETTLE_A) / (1 - SETTLE_A));
+          const from = grow ? r0[i] * (1 + 0.8 * SETTLE_A) : r0[i];
+          marks.r[k] = from + (r0[i] * FLOOR_R - from) * s;
+          marks.o[k] = FLOOR_O;
+        }
       }
       marks.n = count;
       return marks;

@@ -26,8 +26,9 @@ Color roles are fixed and never borrowed:
 - **Vermilion (`--signal`):** the replay's color only: the play button, the playhead, the
   lit part of the trace, the Northridge chip and the quake marks. Never a zone, an era or a
   selection.
-- **Selection, hover and focus:** ink outlines in the panels, and a white building
-  (`select` `#ffffff`) on the map.
+- **Selection, hover and focus:** ink outlines and rings. In the panels an ink outline; on
+  the map the building keeps its era color and wears an ink ring on its roof.
+  Nothing is painted white.
 - **Ink and tinted grays:** all text. Text never wears an era or zone color.
 
 No red-to-green scale, no "risk" color. A zone color says where a state map draws a line.
@@ -43,11 +44,12 @@ cream.
 
 ```
 +----------------+----------------------------------------------+
-| rail 384px     | stage: map                          [ key ]  |
+| rail 384px     | [ key ]  stage: map               [zoom/N]   |
 | scrolls inside |                                              |
 |                |                                              |
 |                | +------------------------------------------+ |
-|                | | block panel (when open), 320px           | |
+|                | | block panel (when open): its content's   | |
+|                | | height, at most 62% of the stage         | |
 +----------------+-+------------------------------------------+-+
 | transport 384px| track                                        |   band 96px
 +----------------+----------------------------------------------+
@@ -57,12 +59,14 @@ cream.
   no page scroll. The band spans both columns.
 - Rail: `--rail-w` 384px (320px from 821px to 1099px), padding 16px, `overflow-y: auto`,
   background `--ground`, a 1px `--rule` line on its right edge.
-- Stage: the map fills it. The key sits top right, 12px from the edges. MapLibre's zoom
-  control, with the compass, sits top left; the attribution is compact, bottom right.
-- Block panel: a drawer anchored to the bottom of the stage, full stage width, 320px tall,
-  background `--ground`, 1px `--ink` line on top, no radius, shadow `--shadow`. It rises
-  from the band (`translateY(100%)` to `0`, 240ms). The single-building card uses the same
-  drawer at 168px tall.
+- Stage: the map fills it. The key sits top left, 12px from the edges. MapLibre's zoom
+  control, with the compass, sits top right; the attribution is compact, bottom right.
+- Block panel: a drawer anchored to the bottom of the stage, full stage width, background
+  `--ground`, 1px `--ink` line on top, no radius, shadow `--shadow`. Its height follows its
+  content up to 62% of the stage, and it scrolls inside past that. It rises from the band
+  (`translateY(100%)` to `0`, 240ms). The single-building card uses the same drawer, sized
+  to its content. `drawer.covers()` reports the drawer's live height, so the camera frames
+  blocks in the part of the map the drawer leaves clear.
 - Band: `--band-h` 96px, background `--band`, its top edge is the ground line (no border
   needed; the color change is the line).
 
@@ -75,21 +79,21 @@ Rail content, top to bottom, nothing else:
 2. **Search.** One field, 44px tall, 1px `--ink` border, radius 2px, background `--raised`,
    placeholder `Address` in `--ink-3`. Results drop down over the rail (`--z-dropdown`):
    rows 40px, address and city left, year built right with a 10px era swatch. Up to 8 rows.
-3. **Headline.** Two sentences at 20px, weight 500, numbers at weight 700: the share for
-   the old footprints, then the same share for all footprints as its baseline:
-   "Of the {pre1972} building footprints dated before 1972, {share}% stand in a mapped
-   liquefaction zone. Of all {buildings} footprints, {liq share}% do." Filled from
-   `meta.headline`, `meta.buildings` and `meta.zones.liq` (shares as whole percents,
-   counts with thousands separators). It is a sentence, not a number tile.
+3. **Headline.** Three sentences at 20px, weight 500, the three percents at weight 700
+   (copy in section 11): the share of footprints with a year that were built before 1972,
+   the share of those in a liquefaction zone, and the same share for footprints built since.
+   Filled from `meta.headline` (`pre1972Share`, `share`, `postShare`) as whole percents.
+   "liquefaction zone" links to `method.html#zones`. It is a sentence, not a number tile.
 4. **By era** (section 8).
-5. **Code milestones:** the four entries of `milestones.json`. Each is a two-column row:
-   the year in display style at 28px (64px column), then title (14px, 600), text (14px,
-   400, `text-wrap: pretty`) and the source name as a link (12px). Rows are separated by
-   1px `--rule` lines.
+5. **Milestones:** the four entries of `milestones.json`. Each is a two-column row: the
+   year in display style at 28px (64px column) over a pair of era swatches (the era that
+   ends that year, then the one that begins), then title (14px, 600), the one-sentence text
+   (14px, 400, `text-wrap: pretty`) and the source name as a link (12px). Rows are
+   separated by 1px `--rule` lines.
 6. **By place** (section 8).
 7. **Method** link and `Data built YYYY-MM-DD` in 12px `--ink-3`.
 
-Section headings ("By era", "Code milestones", "By place") are 14px, weight 600, `--ink`,
+Section headings ("By era", "Milestones", "By place") are 14px, weight 600, `--ink`,
 sentence case, 32px above and 12px below. No eyebrows, no numbers, no icons. The unit of
 every count is `Footprints`.
 
@@ -101,18 +105,18 @@ One column, the page scrolls, nothing is wider than the viewport. Side gutter 16
    by 0.12em instead of shifted right).
 2. Headline, 18px.
 3. Search field.
-4. Map: full bleed, height `56svh`, minimum 320px; `44svh` while the drawer is open.
+4. Map: full bleed, height `52svh`, minimum 320px; `44svh` while the drawer is open.
    `cooperativeGestures: true` so one finger scrolls the page. A compact era ramp (5
    swatches of 28x8px with the four year ticks) sits bottom left on the map on a
    `--ground` plate.
-5. Drawer (block panel or card), when open: a normal block in the flow, full width, strips
-   stacked (street, years, receipts). Opening it scrolls the map to the top of the
-   viewport, so the map and the panel show together.
-6. Key: the zone switches in a 2x2 grid, each 44px tall, the "Not evaluated" row and the
-   "No year" swatch.
-7. Band: full bleed, two rows: transport (play button 44px, date readout), then the track
-   at 56px.
-8. Rail: By era, Code milestones, By place, Method.
+5. Drawer (block panel or card), when open: a normal block in the flow, full width.
+   Receipts come first, then the strips (By address, By year built). Opening it scrolls the
+   map to the top of the viewport, so the map and the panel show together.
+6. Band: full bleed, the title `Earthquakes`, then two rows: transport (play button 44px,
+   date readout), then the track at 56px.
+7. Key: the two groups of section 6 (`Year built`, `Hazard zones`), each zone switch 44px
+   tall.
+8. Rail: By era, Milestones, By place, Method.
 
 ### Stacking
 
@@ -149,10 +153,12 @@ Light. Source `https://tiles.openfreemap.org/planet`, glyphs
 ids below are stable; do not load a remote style and patch it at runtime.
 
 Basemap and data layers interleave, bottom to top: `background`, `park`, `hillshade`,
-[`cells`, zone fills, hatch], `water`, `waterway`, [zone lines], roads, [`faults`],
-street-name labels, [`buildings`, `buildings-block`, `quakes`], place labels. Water sits
-over the zone fills, so a zone polygon that runs into the sea or a reservoir is cut at the
-shore. Street names sit under the buildings; place names sit over everything.
+[`cells`, zone fills, hatch, zone lines, county mask], `water`, `waterway`, roads,
+[`faults`, `faults-inferred`, `shaking-casing`, `shaking-line`], street-name labels,
+[`buildings`, `buildings-block`, `shaking-label`, `quakes`], place labels (section 4 has
+the full list). Water sits over the zone fills, so a zone polygon that runs into the sea or
+a reservoir is cut at the shore. Street names sit under the buildings; place names sit over
+everything.
 
 | Layer id | Treatment |
 |---|---|
@@ -205,35 +211,45 @@ shading never moves a wall across an era step.
 
 ## 4. Map layers
 
-Bottom to top. Cells, zone fills and the hatch are inserted before `water`; zone lines
-before the first road layer; faults before the first basemap label; buildings and quake
-marks before the first place label.
+Bottom to top. Cells, zone layers and the county mask are inserted before `water`; faults
+and the shaking contour lines before the first basemap label; buildings, contour labels and
+quake marks before the first place label. The roof rings are not a map layer (see Selection and highlight).
 
 | # | Layer | Type | Zooms | Paint |
 |---|---|---|---|---|
 | 1 | basemap `background`, `park`, `hillshade` | | | section 3 |
-| 2 | `cells` | fill | 8 to 15 | color `cellEraColorExpression()`; no outline, no antialiasing; opacity 1 to z13.6, fading to 0 at z14.4 |
+| 2 | `cells` | fill | 8 to 15 | color `cellEraColorExpression()`; no outline, no antialiasing; opacity 1 through z14, fading to 0 by z14.6 |
 | 3 | `zone-ap-fill` | fill | 8+ | `#131426` at 0.10 |
-| 4 | `zone-liq-fill` | fill | 8+ | `#00829e` at 0.32 |
-| 5 | `zone-slide-fill` | fill | 8+ | `#dca81c` at 0.42 |
+| 4 | `zone-liq-fill` | fill | 8+ | `#00829e`; opacity 0.22 at z9, 0.27 at z12, 0.32 from z14 |
+| 5 | `zone-slide-fill` | fill | 8+ | `#dca81c`; opacity 0.16 at z9, 0.28 at z12, 0.42 from z14 |
 | 6 | `zone-ne-hatch` | fill | 8+ | `fill-pattern: "hatch-ne"`, opacity 0.55; always drawn |
-| 7 | basemap `water`, `waterway` | | | section 3 |
-| 8 | `zone-liq-line`, `zone-slide-line` | line | liq 8+, slide 12+ | `#03697b` / `#93690d`, 1.25px, full color (fades in over half a zoom) |
-| 9 | `zone-ap-line` | line | 8+ | `#131426`, 1px, dash `[3, 2]`, full color |
-| 10 | basemap roads | | | section 3 |
-| 11 | `faults`, `faults-inferred` | line | 8+ | `#131426`; width 0.6px at z8, 1px at z12, 1.6px at z16; inferred traces dashed `[4, 3]`; `age` 2 or 3 at opacity 0.5, else 1 |
-| 12 | basemap street-name labels | symbol | | section 3 |
-| 13 | `buildings` | fill-extrusion | 14+ | color `eraColorExpression()`, or `context` `#dcdde6` while a block is open; height `h`, true scale, rising with zoom from 0 at z14 to full at z14.3; no `h`: flat; `fill-extrusion-vertical-gradient: true`; opacity 1, 0.5 during replay |
-| 14 | `buildings-block` | fill-extrusion | 14+ | era color, filtered to the open `blk`; opacity 1 |
-| 15 | `quakes` | circle | all | section 7 |
-| 16 | basemap place labels | symbol | | section 3 |
+| 7 | `zone-liq-line`, `zone-slide-line` | line | liq 11+, slide 13+ | `#03697b` / `#93690d`, 1.25px, full color (fades in over half a zoom) |
+| 8 | `zone-ap-line` | line | 8+ | `#131426`, 1px, dash `[3, 2]`, full color |
+| 9 | `outside-fill` | fill | 8+ | `#f1f2f6` (the ground) at 0.82 through z12, fading to 0 at z14 |
+| 10 | `outside-line` | line | 8+ | `#131426`, 1px, at 0.3 through z12, fading to 0 at z14 |
+| 11 | basemap `water`, `waterway` | | | section 3 |
+| 12 | basemap roads | | | section 3 |
+| 13 | `faults`, `faults-inferred` | line | 8+ | `#131426`; width 0.6px at z8, 1px at z12, 1.6px at z16; inferred traces dashed `[4, 3]`; `age` 2 or 3 at opacity 0.5, else 1; shown and hidden with the Fault zone switch |
+| 14 | `shaking-casing`, `shaking-line` | line | all | section 7; Northridge mode only |
+| 15 | basemap street-name labels | symbol | | section 3 |
+| 16 | `buildings` | fill-extrusion | 14+ | color `eraColorExpression()`, or `context` `#dcdde6` while a block is open; height `h`, true scale, rising with zoom from 0 at z14 to full at z14.3; no `h`: flat; `fill-extrusion-vertical-gradient: true`; opacity 1, 0.5 during replay |
+| 17 | `buildings-block` | fill-extrusion | 14+ | era color, filtered to the open `blk`; opacity 1 |
+| 18 | `shaking-label` | symbol | all | section 7; Northridge mode only |
+| 19 | `quakes` | circle | all | section 7 |
+| 20 | basemap place labels | symbol | | section 3 |
 
 - **Cells.** Flat, never extruded: a height means nothing at 250 m. The grid is 250 m from
-  z10 (about 1 km below). A cell wears the count-weighted average of its dated footprints'
+  z10 (about 1 km below). A cell wears the count-weighted average of its footprints'
   eras, interpolated through the ramp in Lab, so the basin grades from dark core to pale
   edge instead of washing out in the one modal era. Opacity is 1 at every density: era is
   never faded by how many footprints a cell holds. Cells meet edge to edge, with no grout.
-  Hovering a cell lists its five era counts and its "No year" count.
+  Hovering a cell shows its footprint count, `Most built {era}` only when one era holds
+  more than half of them, one line with the share of its footprints in each zone (or `Not
+  in a mapped zone`), then its five era counts and its "No year" count.
+- **The county mask.** `outside.json` is everything outside the county: the world box with
+  the county's rings as holes. At county zoom it lays the ground color over the zones
+  beyond the county line, where the map has no buildings, so the zones read only where the
+  footprints are; it fades out by z14, where the view is inside the county anyway.
 - **Zones over cells, under buildings.** One set of zone layers works at every zoom. Below
   z14 the fills tint the mosaic (era keeps the lightness, the zone adds the hue). From z14
   the buildings stand on the fills, which show in the streets and yards. Water is drawn
@@ -243,9 +259,14 @@ marks before the first place label.
   When a block is open, `buildings` turns `context` `#dcdde6` at opacity 1 (the rest of the
   city is drawn in a pale gray, not dimmed) and `buildings-block` keeps the era colors.
   During replay `buildings` drops to 0.5 so the marks read over dark roofs.
-- **Selection and highlight** are feature-state on the building source, `sel` (the selected
-  building) and `lit` (buildings lit from the panels), and both are painted `select`
-  `#ffffff`. Filters change only when `block` changes.
+- **Selection and highlight** are rings on roofs, drawn over the map by `rings.js`, not in
+  it: a line layer lies on the ground, where walls and neighbours hide it at the working
+  pitch, and with terrain on MapLibre drapes it under every building. Neither changes a
+  building's color. The selected building wears a 22px ring, 2.5px ink (`#131426`) with a
+  1.5px `--ground` casing inside and out, at the middle of its roof; buildings lit from
+  the panel wear a 14px, 1.25px ink ring. A ring follows its roof on every map render
+  (the ground point from `project()`, the rise from the camera) and is hidden when its
+  roof leaves the map. Nothing is painted white. Filters change only when `block` changes.
 - **Hover** (desktop): pointer cursor and a tooltip; the building's color does not change.
 - **Picking** takes the nearest building within a 6px box around a mouse pointer, or 14px
   for touch and pen.
@@ -318,18 +339,22 @@ the building tooltip carry it there.
 
 | Zone | Key | Fill | Opacity | Tint on ground | Outline |
 |---|---|---|---|---|---|
-| Liquefaction | `liq` | `#00829e` | 0.32 | `#a4ceda` | `#03697b`, solid |
-| Landslide | `sl` | `#dca81c` | 0.42 | `#e8d39a` | `#93690d`, solid |
-| Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, dashed |
+| Liquefaction | `liq` | `#00829e` | 0.22 at z9, 0.27 at z12, 0.32 from z14 | `#a4ceda` at 0.32 | `#03697b`, solid, from z11 |
+| Landslide | `sl` | `#dca81c` | 0.16 at z9, 0.28 at z12, 0.42 from z14 | `#e8d39a` at 0.42 | `#93690d`, solid, from z13 |
+| Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, dashed, from z8 |
 | Not evaluated | `ne` | hatch | 0.55 | | none |
+
+The fills thin out at county zoom, where the whole basin is tinted and the cells' era has to
+read through, and reach full strength at building zoom. The liquefaction and landslide
+outlines start only once a zone is large enough on screen for its edge to mean something.
 
 Teal for ground that can turn liquid, ochre for slopes that can slide, a gray wash with a
 dashed edge for the regulatory strip along a fault. Blue and yellow are the pair that
 survives red-green color blindness.
 
 The ΔE checks of the tints (liquefaction vs landslide, each vs ground, liquefaction vs
-water) are to be re-run: the values recorded before were for fill opacities 0.45 and 0.55
-and water `#d5d9e1`, and no longer hold.
+water) are to be re-run at the new zoom stops: the values recorded before were for fill
+opacities 0.45 and 0.55 and water `#d5d9e1`, and no longer hold.
 
 Each zone also has a second cue besides hue: its outline style, its place (flats, slopes,
 strips along a fault line), its key entry, and its name in words in every tooltip, card
@@ -368,23 +393,29 @@ Add it before the layer, and again on `styleimagemissing`. The layer is a plain 
 the `--hatch` token (section 10).
 
 **Faults** are ink lines, thin, above the roads and below the buildings. Inferred traces
-are dashed; older Quaternary traces are at half opacity.
+are dashed; older Quaternary traces are at half opacity. They belong to the Fault zone
+switch: turning it off hides the zone fill, its outline and both fault layers (`faults`,
+`faults-inferred`).
 
-**The key** (desktop: 232px wide, `--ground` background, 1px `--rule` border, radius 2px,
-padding 12px):
+**The key** (desktop: top left of the stage, 232px wide, `--ground` background, 1px
+`--rule` border, radius 2px, padding 12px). Two titled groups:
 
 ```
+Year built                           group title, 12px, 600
 [■■■■■|■■■■■|■■■■■|■■■■■|■■■■■]      5 joined swatches, 40x10px each
      1933  1971  1994  2015          11px, tabular, --ink-2, centered on the joints
 [■] No year
+
+Hazard zones
 [■] Liquefaction     [■] Landslide
 [▒] Fault zone       [▨] Not evaluated
 ```
 
 A zone switch is a `button role="switch"`: a 14px swatch (the tint, with a 1px border in
-the outline color) and the name at 12px. Off: the swatch is an empty box with a 1px
-`--ink-3` border and the name is `--ink-3`. "Not evaluated" and "No year" are plain rows,
-not buttons, and the hatch row does not change with the switches.
+the outline color) and the name at 12px. The Fault zone swatch carries a 1px ink line
+across the tint, the fault trace it switches with the zone. Off: the swatch is an empty box
+with a 1px `--ink-3` border and the name is `--ink-3`. "Not evaluated" and "No year" are
+plain rows, not buttons, and the hatch row does not change with the switches.
 
 ## 7. Quake replay
 
@@ -414,20 +445,46 @@ const O = ["coalesce", ["feature-state", "o"], 0];
 paint: {
   "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.1, R], 14, ["*", 2.4, R]],
   "circle-color": "#ed4423",
-  "circle-opacity": ["*", 0.55, O],
-  "circle-stroke-color": "#ed4423",
-  "circle-stroke-width": 1.5,
-  "circle-stroke-opacity": O,
+  "circle-opacity": ["*", 0.85, O],
+  "circle-stroke-color": "#ffffff",
+  "circle-stroke-width": 1,
+  "circle-stroke-opacity": ["*", 0.9, O],
   "circle-pitch-alignment": "map",
 }
 ```
 
-The circles lie on the ground like ripples, and are drawn above the buildings. With
-reduced motion, drop the growth term (`r` without `1 + 0.8 * a`) and keep the fade.
+The circles lie on the ground like ripples, and are drawn above the buildings. The white
+rim separates overlapping marks and lifts them off dark roofs. With reduced motion, drop
+the growth term (`r` without `1 + 0.8 * a`) and keep the fade.
+
+**Northridge residue.** In Northridge mode a mark that has finished its life does not
+vanish: it stays at a floor of `o` 0.22 and 40% of its peak radius until the mode
+is left, so the aftershock sequence builds up on the map. When the Northridge window
+finishes, its last frame stays on the map. Leaving Northridge mode (a second press on the
+chip, or any return to the whole catalog) clears every mark and hides the contours.
+
+**Shaking contours.** In Northridge mode, once the camera has arrived and the 600 ms hold
+on the mainshock has passed, the replay calls `view.setShaking(true)`: the USGS ShakeMap
+intensity contours for the mainshock at MMI 6, 7 and 8 (`shakemap-northridge.json`) fade
+in over 600 ms. `shaking-line` is a 1.5px `--ink` line over `shaking-casing`, a 4.5px
+`--ground` line at 0.7 that keeps it legible across dark cells; `shaking-label` sets the USGS
+perceived-shaking word along each line, about once per half screen of line, 12px Noto Sans
+Regular, `--ink` with a 1.5px `--ground` halo, upright to the reader: `Strong shaking`,
+`Very strong shaking`, `Severe shaking`. Hidden contours leave the layout, so their labels
+never push a street or place name aside. The two lines lie on the ground with the fault
+traces, under the street names and the buildings: MapLibre draws lines into the terrain's
+textures, and a line layer above the buildings makes it draw every terrain tile twice on
+each frame of the replay (measured: 3 to 4 frames a second, against about 30 with the lines
+on the ground). Leaving the
+mode calls `setShaking(false)` (600 ms fade out). They are modeled shaking for one
+earthquake, ink not vermilion, because they are a map of that event, not a mark in the
+replay.
 
 ### Band
 
-Background `--band`. Two parts on desktop: transport (the 384px under the rail) and track.
+Background `--band`. A visible title, `Earthquakes`, in the rail's section-heading type
+(14px, weight 600) in `--band-ink`, above the transport. Two parts on desktop: transport (the 384px under the rail) and
+track.
 
 **Transport.** A 40px square button, background `--signal`, glyph `--on-signal` (play
 triangle or pause bars, inline SVG, `aria-label` "Play" / "Pause"), then the date readout
@@ -441,7 +498,8 @@ magnitude per slice is what readers recognize.
 
 - For each pixel column, take the largest magnitude in that slice of time and draw a 1px
   vertical bar centered on the track's midline, half-height
-  `max(1, (M - 2) / 5 * 28)` px. Columns with no quake are empty.
+  `max(1, ((M - 2) / 5) ** 2 * (midline - 2px))`. The square keeps the many M2 to M3
+  columns low and lets the large quakes stand out. Columns with no quake are empty.
 - Columns left of the playhead are `--signal` (the lit trace); columns to the right are
   `--band-trace`.
 - Year labels every five years (1985 to 2025) under the trace: 11px, tabular,
@@ -457,7 +515,8 @@ January 17, 1994, joined to it by a 1px `--signal` leader: text `Northridge`, 12
 explanation. Pressing it closes the open panel, moves the playhead to 4:30 am that day,
 flies the camera to `[-118.537, 34.213]` at zoom 10.5 and waits for the camera to arrive,
 holds 600 ms on the mainshock, then plays 14 days at 12 hours per second (28 seconds) and
-pauses. In this mode the track zooms to January 17–31, 1994, with day ticks. The chip is a
+pauses. In this mode the track zooms to January 17–31, 1994, with day ticks; the columns
+are re-sliced to that window, bar height still by magnitude. The chip is a
 toggle (`aria-pressed`): pressing it again leaves the mode and the track returns to the
 whole catalog.
 
@@ -477,14 +536,17 @@ All chart text is `--ink` or `--ink-2`; marks carry the color. Fills that touch 
 
 ### Block panel
 
-Title, one line, 16px weight 600: `Lockhaven Ave, 4801–4899, Los Angeles` (street, the
-lowest and highest house number in `b`, city). A 32px close button at the right.
+Title, one line, 16px weight 600: `W 7th St, 1201–1281, Los Angeles 90731` (street, the
+lowest and highest house number in `b` joined by an en dash, the roll's mailing city, ZIP).
+The search field echoes a pick in the same format: `1245 W 7th St, Los Angeles 90731`. A
+32px close button at the right.
 
-Below it, three columns: `minmax(0, 3fr) minmax(0, 2fr) 272px`, gap 32px, padding
+Below it, three columns, the two strips titled `By address` and `By year built` (12px,
+weight 600): `minmax(0, 3fr) minmax(0, 2fr) 272px`, gap 32px, padding
 16px 24px. The first two share one baseline: a 1px `--ink` ground line at the same height
 in both.
 
-**Street strip: the row as it stands.**
+**Street strip (`By address`): the row as it stands.**
 
 - One slot per building, in the order of `b`. Slot width `clamp(6px, available / N, 44px)`;
   bar = slot minus a gap of 2px (1px when the slot is under 10px). The row is left-aligned.
@@ -506,7 +568,7 @@ in both.
 - Under the lanes: the first house number at the left end and the last at the right, 11px
   tabular `--ink-2`. No other number labels.
 
-**Years strip: the same buildings on a year-built axis.**
+**Years strip (`By year built`): the same buildings on a year-built axis.**
 
 - x is year built from 1880 to the current year, the same domain for every block, so the
   four milestone rules never move. Earlier years clamp to the left edge.
@@ -522,8 +584,8 @@ in both.
   labeled `No year`.
 
 Hovering a street bar outlines it and its year bar in `--ink` and shows the tooltip;
-hovering a year bar lights every building from that year. The same buildings turn white on
-the map.
+hovering a year bar lights every building from that year. On the map the same buildings
+keep their era color and wear a light ink ring on the roof (section 4).
 
 **Receipts.** First `Selected`, the picked building in words, then `Oldest` and `Newest`
 (12px, weight 600), each:
@@ -535,7 +597,8 @@ the map.
 
 Zone lines use the wording in section 11; zone and retrofit terms link to the Method page. A term
 stays whole on its line; one longer than the column wraps inside it. The dot is drawn only
-between two terms that share a line. Phone: the three columns stack, in that order.
+between two terms that share a line. Phone: the three columns stack, receipts first, then
+By address and By year built.
 
 ### Building card and tooltip
 
@@ -553,21 +616,34 @@ columns of 44px with 2px gaps, a 12px break, and a 28px "No year" column.
   top corners. The count sits above each column (`412k`, 11px, tabular, `--ink-2`).
 - A 1px `--ink` ground line under the columns, with the four boundary years at the joints
   (`1933`, `1971`, `1994`, `2015`) and `No year` under the last column.
-- Below it, four rows of 20px, labeled in the gutter: `Liquefaction`, `Landslide`,
-  `Fault zone`, `Not evaluated` (11px, `--ink-2`). Each cell holds the share of that era's
-  buildings in that zone (`21%`, 12px, tabular, `--ink`) from `eraZones`. The cell
-  background is the zone's color at `opacity * (0.25 + 0.75 * share / largest share in the
-  row)`; the Not evaluated row uses `--hatch` at a fixed strength.
+- Below it, two rows of 20px, labeled in the gutter: `In a liquefaction zone`, `In a
+  landslide zone` (11px, `--ink-2`). Each cell holds the share of that era's footprints in
+  that zone (`21%`, 12px, tabular, `--ink`) from `eraZones`. The cell background is the
+  zone's color at `opacity * (0.25 + 0.75 * share / largest share in the row)`. The tooltip
+  on each column says it in a sentence: `38% of the 1,742,610 footprints built 1934–1971
+  stand in a liquefaction zone, 1% in a landslide zone.` Fault zone and Not evaluated
+  totals are on the Method page.
+
+### Rail: Milestones
+
+One row per entry of `milestones.json` (section 2). Under the year, two 20x8px swatches
+joined edge to edge: the era that ends that year, then the era that begins the year after
+(1933: Before 1934 into 1934–1971; 2015: 1995–2015 into 2016 and later). The pair is the
+joint in the era ramp, so the milestone reads as the line between two colors on the map.
 
 ### Rail: By place
 
 A table: `Place`, `Footprints`, `Liquefaction`, `Landslide`, `Fault zone`. Columns
 `1fr 60px 56px 56px 56px`, row height 28px, headers 11px weight 600 in the tight width.
 Zone cells are the same tinted cells as above (share of the place's footprints); where a
-place has unmapped ground, the liquefaction and landslide cells also wear the hatch. Sorted
-by `n` as delivered. Ten rows. The toggle sits in the section's heading line, right of
-`By place`: `All {N} places` (N = `byCity.length`) shows the rest in place, `Top 10` hides
-them again. A place is the assessor's situs city (Method, Year built).
+place has unmapped ground, the liquefaction and landslide cells also wear the hatch. Every
+column header is a button that sorts the table: the first press orders a column largest
+first (Place A to Z), a second press reverses it; `aria-sort` marks the column. It opens
+sorted by Footprints, largest first. Ten rows. The toggle sits in the section's heading
+line, right of `By place`: `All {N} places` (N = `byCity.length`) shows the rest in the
+current order, `Top 10` hides them again. A place is the city that taxes the parcel on the
+assessor's roll (an incorporated city, or `Unincorporated`); the city in an address is the
+roll's mailing name and can differ (Method, Year built).
 
 ## 9. Typography
 
@@ -617,7 +693,9 @@ the ring is `--band-ink`. Vermilion is never a focus or selection color.
 
 ## 10. Tokens
 
-The hex values for eras, zones and map colors must match `site/js/era.js`.
+The hex values for eras, zones and map colors must match `site/js/era.js`. Removed in
+round 2: `--map-select` (selection is an ink ring, MAP.select is gone from era.js) and
+`--panel-h` / `--card-h` (the drawer is as tall as its content, up to 62% of the stage).
 
 ```css
 :root {
@@ -653,11 +731,11 @@ The hex values for eras, zones and map colors must match `site/js/era.js`.
 
   /* zones: solid color, map opacity, the tint that results on ground, outline */
   --zone-liq: #00829e;
-  --zone-liq-opacity: 0.32;
+  --zone-liq-opacity: 0.32;   /* the map's opacity from z14; lower at county zoom (section 6) */
   --zone-liq-tint: #a4ceda;
   --zone-liq-line: #03697b;
   --zone-slide: #dca81c;
-  --zone-slide-opacity: 0.42;
+  --zone-slide-opacity: 0.42; /* the same, from z14 */
   --zone-slide-tint: #e8d39a;
   --zone-slide-line: #93690d;
   --zone-ap: #131426;
@@ -670,7 +748,6 @@ The hex values for eras, zones and map colors must match `site/js/era.js`.
   --map-water: #c3c9d6;
   --map-park: #e4ece5;
   --map-road: #fdfdff;
-  --map-select: #ffffff;  /* the selected or lit building (era.js MAP.select) */
   --map-context: #dcdde6; /* every building off the open block (era.js MAP.context) */
 
   /* type */
@@ -708,7 +785,6 @@ The hex values for eras, zones and map colors must match `site/js/era.js`.
   /* layout */
   --rail-w: 384px;
   --band-h: 96px;
-  --panel-h: 320px;
   --gutter: 16px;
 
   /* stacking */
@@ -749,9 +825,27 @@ was built, and which mapped zones it stands in. It never says what will happen t
   for `Not evaluated`, `method.html#retrofits` for a retrofit permit.
 - Counts are of footprints, and say so: `Footprints`, `2,400,529 footprints`. The places
   table is `By place`.
+- Headline (K1): `80% of Los Angeles County building footprints with a year on record were
+  built before 1972. 37% of them stand in a mapped liquefaction zone. Of those built since,
+  24% do.` The three percents are bold and come from `meta.headline` (`pre1972Share`,
+  `share`, `postShare`); `liquefaction zone` links to `method.html#zones`.
+- Key (K2): group titles `Year built` and `Hazard zones`; entries `No year`, `Liquefaction`,
+  `Landslide`, `Fault zone`, `Not evaluated`.
+- Rail sections (K3): `By era`, `Milestones`, `By place`. By era's zone rows: `In a
+  liquefaction zone`, `In a landslide zone`.
+- Band (K4): the title `Earthquakes`.
+- Block panel (K5): strips `By address` and `By year built`; receipts `Selected`, `Oldest`,
+  `Newest`. The block title and the search field's echo of a pick share one format with the
+  ZIP: `W 7th St, 1201–1281, Los Angeles 90731` (en dash in the range) and
+  `1245 W 7th St, Los Angeles 90731`.
+- Shaking contours (K6): `Strong shaking`, `Very strong shaking`, `Severe shaking`, the USGS
+  perceived-shaking words for MMI 6, 7 and 8.
 - A search with no match: `No address found`.
 - Never: safe, unsafe, at risk, vulnerable, dangerous, doomed, will collapse, score, grade.
-- Milestones say what happened and what rule followed, with the source.
+- Milestones (K7) say what happened and what rule followed, in one sentence of at most
+  about 170 characters, with the source; the long account and every figure are on Method
+  #eras. A rule's scope names who it leaves out (the 2015 entry says detached houses and
+  duplexes are exempt).
 - Numbers: whole percents, thousands separators, heights in whole feet, counts shortened
   only inside charts (`412k`).
 - Sentence case everywhere except the title. No exclamation marks, no questions as

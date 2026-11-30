@@ -11,6 +11,12 @@ const SNAP_PX = 4; // the tooltip names the largest quake within this many px of
 const TOUCH_TIP_MS = 2500;
 const SHORT_SPAN = 60 * DAY; // below this the axis counts days, not years
 const WINDOW_MS = 480; // a change of window animates over this long when motion is allowed
+const BIG = 5; // stems of this magnitude and up draw last, in full signal
+const SMALL_ALPHA = 0.55; // the rest draw at this alpha
+
+// A stem's share of the trace's half-height: the square keeps M2-3 on the floor and lets
+// M5 and up stand out (M3 0.04, M4 0.16, M5 0.36, M6 0.64, M6.7 0.88).
+const stem = (mag) => Math.max(0, (mag - 2) / 5) ** 2;
 
 const monthFmt = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: PT });
 const dayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: PT });
@@ -76,7 +82,9 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   const play = h("button", { type: "button", class: "replay-play", "aria-label": "Play", onclick: () => onToggle() },
     PLAY_GLYPH());
   const readout = h("output", { class: "replay-readout display", "aria-hidden": "true" });
-  const transport = h("div", { class: "replay-transport" }, play, readout);
+  // #band already carries the region's name: the visible title is not read a second time.
+  const title = h("p", { class: "replay-title", "aria-hidden": "true" }, "Earthquakes");
+  const transport = h("div", { class: "replay-transport" }, title, play, readout);
 
   // ---------- track ----------
   const dim = h("canvas", { class: "replay-trace", "aria-hidden": "true" });
@@ -102,7 +110,7 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   let playing = false;
   let target = { start, end }; // the window asked for
   let view = { start, end }; // the window drawn (differs from target while animating)
-  let ticks = []; // [{ node, t }]
+  let ticks = []; // [{ t, tick, label }]: label null for a bare tick
   let anim = 0;
 
   const frac = (t) => (t - view.start) / (view.end - view.start);
@@ -123,6 +131,8 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
     }
   }
 
+  // One pass per canvas: the small stems at reduced alpha, then the M5+ stems over them in
+  // full signal, so the large events read the same on both sides of the playhead.
   function paintTrace() {
     if (!catalog || !width) return;
     const height = dim.clientHeight;
@@ -130,15 +140,19 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
     const maxHalf = mid - 2;
     columns = catalog.columns(Math.round(width), view.start, view.end);
     const colors = tokens();
+    const bar = (ctx, c) => {
+      const half = Math.max(1, stem(catalog.mag[columns[c]]) * maxHalf);
+      ctx.fillRect(c, mid - half, 1, half * 2);
+    };
     for (const [canvas, color] of [[dim, colors.trace], [lit, colors.signal]]) {
       const ctx = canvas.getContext("2d");
       ctx.clearRect(0, 0, width, height);
+      ctx.globalAlpha = SMALL_ALPHA;
       ctx.fillStyle = color;
-      for (let c = 0; c < columns.length; c++) {
-        if (columns[c] < 0) continue;
-        const half = Math.max(1, ((catalog.mag[columns[c]] - 2) / 5) * maxHalf);
-        ctx.fillRect(c, mid - half, 1, half * 2);
-      }
+      for (let c = 0; c < columns.length; c++) if (columns[c] >= 0 && catalog.mag[columns[c]] < BIG) bar(ctx, c);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = colors.signal;
+      for (let c = 0; c < columns.length; c++) if (columns[c] >= 0 && catalog.mag[columns[c]] >= BIG) bar(ctx, c);
     }
   }
 
@@ -161,16 +175,24 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
 
   function buildAxis() {
     ticks = axisMarks(target).map(({ t, label }) => ({
-      t, node: label ? h("span", { class: "axis" }, label) : h("span", { class: "replay-tick" }),
+      t, tick: h("span", { class: "replay-tick" }), label: label ? h("span", { class: "axis" }, label) : null,
     }));
-    axis.replaceChildren(...ticks.map((tick) => tick.node));
+    axis.replaceChildren(...ticks.flatMap(({ tick, label }) => (label ? [tick, label] : [tick])));
   }
 
+  // A tick stands on its date; its label centers on it but stays inside the track, so the
+  // first and last labels align to the track's ends instead of overhanging them.
   function placeAxis() {
-    for (const { node, t } of ticks) {
-      const f = frac(t);
-      node.hidden = f < 0 || f > 1;
-      node.style.left = `${(f * 100).toFixed(3)}%`;
+    for (const { t, tick, label } of ticks) {
+      const x = frac(t) * width;
+      const out = x < 0 || x > width;
+      tick.hidden = out;
+      tick.style.transform = `translateX(${x.toFixed(1)}px)`;
+      if (!label) continue;
+      label.hidden = out;
+      if (out) continue;
+      const w = label.offsetWidth;
+      label.style.transform = `translateX(${Math.min(width - w, Math.max(0, x - w / 2)).toFixed(1)}px)`;
     }
   }
 

@@ -29,7 +29,9 @@ over them. Retrofit counts in join.json run over every AIN of every matched lot.
 Footprints under config.TINY_M2 m2 carry "tippecanoe": {"minzoom": 15}. Each line carries a
 top-level "x" member that tippecanoe ignores and build.py reads:
 {"pid": primary building id of the parcel, "pri": 1 on that building, "st": street,
-"hn": house number, "city", "c": [lon, lat] centroid}.
+"hn": house number, "city" (situs city), "juris" (jurisdiction: incorporated city or
+"Unincorporated", roll.jurisdiction), "c": [lon, lat] centroid}. join.json "noJurisdiction"
+counts the footprints written without a "juris" (unmatched, no roll row, or a blank value).
 """
 import argparse
 import json
@@ -247,6 +249,9 @@ def parcel_props(lot, rows):
     c = roll.city(row)
     if c:
         x["city"] = c
+    j = roll.jurisdiction(row)
+    if j:
+        x["juris"] = j
     x["ain"] = ains[0]  # replaced by an opaque id in the parent; never leaves data/build
     return props, x
 
@@ -338,6 +343,8 @@ def near_members(ains, primary):
 
 
 def merge(tiles, primary, faces, far):
+    """Concatenate the tile files into OUT; return how many footprints carry no "juris"."""
+    no_juris = 0
     with OUT.open("w") as out:
         for tile in tiles:
             path = TMP / f"{tile[0]}_{tile[1]}.ndjson"
@@ -355,8 +362,10 @@ def merge(tiles, primary, faces, far):
                             props.pop(k, None)
                     if props.get("blk") not in faces or ain in far:
                         props.pop("blk", None)
+                    no_juris += "juris" not in x
                     out.write(json.dumps(feat, **COMPACT) + "\n")
             path.unlink()
+    return no_juris
 
 
 def load_retrofits():
@@ -420,7 +429,7 @@ def main(argv=None):
     primary, faces, far = parcel_table(tables)
     permits = {rec["p"] for ains in retro.values() for a in set(ains) for rec in RETRO[a]}
     del tables
-    merge(sorted(done), primary, faces, far)
+    no_juris = merge(sorted(done), primary, faces, far)
     TMP.rmdir()
     timings["merge"] = round(time.monotonic() - t, 1)
     timings["total"] = round(time.monotonic() - start, 1)
@@ -435,7 +444,7 @@ def main(argv=None):
                "matchedBy": {"centroid": matched["c"], "vertices": matched["v"], "nearest": matched["n"]},
                "outsideBbox": outside,
                "parcels": len(primary), "faces": len(faces), "farMembers": len(far),
-               "cityAliases": len(aliases),
+               "cityAliases": len(aliases), "noJurisdiction": no_juris,
                "retroPermits": len(permits), "retroParcels": len(retro), "timings": timings}
     SUMMARY.write_text(json.dumps(summary, indent=1))
     log(start, f"{OUT.relative_to(config.ROOT)}: {json.dumps(summary)}")

@@ -1,4 +1,4 @@
-"""Assessor roll row helpers: year built, address, city, ZIP, units and block key.
+"""Assessor roll row helpers: year built, address, city, jurisdiction, ZIP, units and block key.
 
 Adapted from ~/projects/la-city-map/pipeline/parcels.py. Address text is fixed here, once,
 so the tiles, block files and search all print the same words:
@@ -11,6 +11,9 @@ so the tiles, block files and search all print the same words:
     printed "#A"; nothing left means no unit;
   * places: trailing state words and punctuation go ("WHITTIER/CA" -> "Whittier"), then
     CITY_ALIASES maps a misspelling or truncation to the place it names. No fuzzy matching.
+  * jurisdiction: TaxRateArea_CITY, the city whose tax-rate area holds the parcel, or
+    "UNINCORPORATED" (county land); proper-cased and aliased through JURISDICTION_ALIASES.
+    It is the incorporated city (or "Unincorporated"), not the mailing place SitusCity names.
 STATS counts, per process, how many addresses each rule changed and which city names were
 aliased; join.py collects it from its workers.
 """
@@ -239,6 +242,26 @@ def city(row):
         STATS["city:" + name] += 1
         return alias
     return name
+
+
+# The roll's TaxRateArea_CITY spellings that differ from the city's own name, keyed by the
+# name proper() prints. The roll lists all 88 incorporated cities plus "UNINCORPORATED".
+JURISDICTION_ALIASES = {
+    "Industry": "City of Industry",
+    "La Canada-Flintridge": "La Canada Flintridge",
+    "West Lake Village": "Westlake Village",
+}
+_JURISDICTION = re.compile(r"[A-Z][A-Z .'-]*")
+
+
+def jurisdiction(row):
+    """TaxRateArea_CITY as a city name: "WEST LAKE VILLAGE  " -> "Westlake Village",
+    "UNINCORPORATED" -> "Unincorporated". None when blank or not a name."""
+    raw = " ".join(_text(row, "TaxRateArea_CITY").upper().split())
+    if not _JURISDICTION.fullmatch(raw):
+        return None
+    name = proper(raw)
+    return JURISDICTION_ALIASES.get(name, name)
 
 
 def zip5(row):

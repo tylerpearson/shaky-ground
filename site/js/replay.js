@@ -11,28 +11,31 @@ const END = Date.UTC(2026, 0, 1, 8) / 1000 - 60; // the last minute of 2025, Pac
 const MAX_STEP_S = 0.25; // a stalled frame advances the clock at most this much
 const END_SLACK_S = 1 / 60; // a playhead within one frame of a mode's end is at its end
 
-// A mode: how fast the clock runs, how the readout reads, the run Play makes, and the
-// window the track shows.
+// A mode: how fast the clock runs, how the readout reads, the run Play makes, the window
+// the track shows, and whether the marks of that window stay as residue (`keep`).
 const NORMAL = {
   speed: YEAR / 2, // 1981 to 2025 in 90 seconds
   minute: false,
   from: START,
   until: END,
   window: { start: START, end: END },
+  keep: false,
 };
 
 // Hand-known: the one quake the page names.
+const NORTHRIDGE_WINDOW = { start: Date.UTC(1994, 0, 17, 8) / 1000, end: Date.UTC(1994, 1, 1, 8) / 1000 }; // Jan 17-31
 const NORTHRIDGE = {
-  mainshock: Date.UTC(1994, 0, 17, 12, 30, 55) / 1000,
+  mainshock: Date.UTC(1994, 0, 17, 12, 30, 55) / 1000, // 4:30:55 am Pacific
   hold: 600, // ms the clock rests on the mainshock (not under reduced motion)
   camera: { center: [-118.537, 34.213], zoom: 10.5 },
   flight: 1800,
   mode: {
-    speed: 12 * 3600, // 14 days in 28 seconds
+    speed: 12 * 3600, // the mainshock to the end of Jan 31 in 30 seconds
     minute: true,
-    from: Date.UTC(1994, 0, 17, 12, 30) / 1000, // 4:30 am Pacific, a minute before the mainshock
-    until: Date.UTC(1994, 0, 31, 12, 30) / 1000,
-    window: { start: Date.UTC(1994, 0, 17, 8) / 1000, end: Date.UTC(1994, 1, 1, 8) / 1000 }, // Jan 17-31
+    from: Date.UTC(1994, 0, 17, 12, 30, 55) / 1000, // the mainshock: the first frame shows it
+    until: NORTHRIDGE_WINDOW.end - 60,
+    window: NORTHRIDGE_WINDOW,
+    keep: true,
   },
 };
 
@@ -46,6 +49,8 @@ export function initReplay({ map, root, data, state, bus }) {
   let frame = 0;
   let lastFrame = 0;
   let holdUntil = 0;
+  let flying = false; // the camera is on its way to Northridge: no marks yet
+  let shaking = false; // the Northridge shaking contours are shown
 
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let grow = !motion.matches;
@@ -91,12 +96,25 @@ export function initReplay({ map, root, data, state, bus }) {
   // ---------- drawing ----------
   function draw() {
     timeline.setTime(t, mode);
-    if (onMap) map.setQuakes(catalog.marks(t, mode.speed, { grow }));
+    if (onMap) {
+      const keep = mode.keep ? mode.window : null;
+      map.setQuakes(flying ? catalog.empty() : catalog.marks(t, mode.speed, { grow, keep }));
+    }
+    syncShaking();
     bus.emit("time", t);
   }
 
   function clearMarks() {
     if (onMap) map.setQuakes(catalog.empty());
+  }
+
+  // The mainshock's shaking contours: on in Northridge mode once the camera has landed, the
+  // clock has reached the mainshock and the hold on it has passed.
+  function syncShaking() {
+    const on = mode === NORTHRIDGE.mode && !flying && t >= NORTHRIDGE.mainshock && performance.now() >= holdUntil;
+    if (on === shaking) return;
+    shaking = on;
+    map.setShaking?.(on);
   }
 
   function tick(now) {
@@ -115,8 +133,12 @@ export function initReplay({ map, root, data, state, bus }) {
   }
 
   // ---------- modes ----------
+  // Leaving a mode clears its marks and contours; the next draw paints the new mode's.
   function setMode(next) {
+    if (next === mode) return;
     mode = next;
+    clearMarks();
+    syncShaking();
     timeline.setWindow(next.window);
     timeline.setChip(next === NORTHRIDGE.mode);
   }
@@ -132,8 +154,9 @@ export function initReplay({ map, root, data, state, bus }) {
   }
 
   function start() {
-    holdUntil = 0;
     lastFrame = performance.now();
+    const atMainshock = mode === NORTHRIDGE.mode && grow && t === NORTHRIDGE.mainshock;
+    holdUntil = atMainshock ? lastFrame + NORTHRIDGE.hold : 0;
     frame = requestAnimationFrame(tick);
   }
 
@@ -141,6 +164,8 @@ export function initReplay({ map, root, data, state, bus }) {
   function stop() {
     cancelAnimationFrame(frame);
     run++;
+    flying = false;
+    holdUntil = 0;
   }
 
   // What the button, the band and the store say.
@@ -156,11 +181,12 @@ export function initReplay({ map, root, data, state, bus }) {
     timeline.announce(`Paused, ${dayText(t)}`);
   }
 
-  // The end of a mode's run: the marks go, the window stays.
+  // The end of a mode's run: the window stays; the marks go, unless the mode keeps them,
+  // and then the last frame stays until the mode is left.
   function finish() {
     stop();
     show(false);
-    clearMarks();
+    if (!mode.keep) clearMarks();
     timeline.announce(mode === NORMAL ? "End of catalog" : `Paused, ${dayText(t)}`);
   }
 
@@ -179,18 +205,22 @@ export function initReplay({ map, root, data, state, bus }) {
     bus.emit("deselect"); // the block panel would cover the valley
     t = NORTHRIDGE.mode.from;
     setMode(NORTHRIDGE.mode);
+    flying = true;
     draw();
     show(true);
     timeline.announce("Northridge, January 17, 1994");
     const id = run;
     await map.flyTo(NORTHRIDGE.camera, { duration: NORTHRIDGE.flight });
-    if (id === run) start();
+    if (id !== run) return;
+    flying = false;
+    start();
   }
 
+  // Back to the whole catalog on a clean map, the playhead where it was.
   function leaveNorthridge() {
     pause();
     setMode(NORMAL);
-    draw();
+    timeline.setTime(t, mode);
   }
 
   // Tooltip words for one quake: a magnitude and a date. Only Northridge has a name.

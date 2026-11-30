@@ -7,7 +7,17 @@
 }
 
 /* ---------- transport ---------- */
-.replay-transport { display: flex; align-items: center; gap: var(--s-5); padding: 0 var(--gutter); min-width: 0; }
+/* The title over the play button and the readout, flush with the rail's section titles. */
+.replay-transport {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; align-content: center;
+  gap: var(--s-2) var(--s-5); padding: 0 var(--gutter); min-width: 0;
+}
+
+/* The rail's section-title type (.rail-body h2), in the band's ink. */
+.replay-title {
+  grid-column: 1 / -1; margin: 0; font: 600 var(--t-14) / 1.2 var(--font); font-stretch: var(--wdth-text);
+  color: var(--band-ink); white-space: nowrap;
+}
 
 .replay-play {
   display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
@@ -21,23 +31,20 @@
 .replay-readout { width: 8.6em; white-space: nowrap; color: var(--band-ink); font-variant-numeric: tabular-nums; }
 
 /* ---------- track ---------- */
-/* One vertical stack in 96px: chip 2-26, trace 24-84 (midline 54), ticks 80-84, years 85-96. */
+/* One vertical stack in 96px: chip 2-26, trace 24-68 (midline 46), ticks 68-72, years 73-84,
+   so the years sit 12px above the band's bottom edge. */
 .replay-track { position: relative; height: var(--band-h); margin: 0 var(--track-pad); }
 
-.replay-trace { position: absolute; left: 0; top: 24px; width: 100%; height: 60px; }
+.replay-trace { position: absolute; left: 0; top: 24px; width: 100%; height: 44px; }
 .replay-trace-lit { will-change: clip-path; }
 
 .replay-axis { position: absolute; inset: 0; pointer-events: none; }
+/* timeline.js sets each tick's and label's x; a label stays inside the track. */
 .replay-axis .axis {
-  position: absolute; top: 85px; transform: translateX(-50%); line-height: 11px; color: var(--band-ink-2);
-  white-space: nowrap;
+  position: absolute; left: 0; top: 73px; line-height: 11px; color: var(--band-ink-2);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.replay-axis .axis::before,
-.replay-tick {
-  content: ""; position: absolute; width: 1px; height: 4px; background: var(--band-rule);
-}
-.replay-axis .axis::before { left: 50%; top: -5px; }
-.replay-tick { top: 80px; margin-left: -0.5px; }
+.replay-tick { position: absolute; left: -0.5px; top: 68px; width: 1px; height: 4px; background: var(--band-rule); }
 
 /* Playhead: 1px line the full height of the band, a 10px signal dot on the midline ringed by the band. */
 .replay-head {
@@ -45,7 +52,7 @@
   pointer-events: none; will-change: transform;
 }
 .replay-head i {
-  position: absolute; left: 50%; top: 54px; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  position: absolute; left: 50%; top: 46px; width: 14px; height: 14px; margin: -7px 0 0 -7px;
   border: 2px solid var(--band); border-radius: 50%; background: var(--signal);
 }
 
@@ -62,7 +69,7 @@
 
 /* The control: a transparent native range over the trace, 44px of hit height. */
 .replay-range {
-  position: absolute; left: 0; top: 32px; width: 100%; height: 44px; margin: 0; z-index: 1;
+  position: absolute; left: 0; top: 24px; width: 100%; height: 44px; margin: 0; z-index: 1;
   appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; opacity: 0;
 }
 .replay-range:focus-visible { opacity: 1; }
@@ -79,7 +86,7 @@
 /* ---------- phone: transport row, then the track ---------- */
 @media (max-width: 820px) {
   #band { grid-template-columns: minmax(0, 1fr); --track-pad: var(--gutter); }
-  .replay-transport { padding: var(--s-3) var(--gutter) 0; gap: var(--s-4); }
+  .replay-transport { padding: var(--s-3) var(--gutter) 0; gap: var(--s-2) var(--s-4); }
   .replay-play { width: 44px; height: 44px; }
   /* The chip keeps its 24px; its touch target is 44px. */
   .replay-chip::before { content: ""; position: absolute; inset: -10px -4px; }

@@ -52,8 +52,11 @@ the research.
 | Relocated catalog (better locations) | SCEDC Hauksson–Yang–Shearer 1981–2025 | Prefer it to ComCat for the replay if the format is workable. |
 | Retrofit activity (City of LA only) | LADBS permits on data.lacity.org: `pi9x-tg5x` (2020–), `dyxf-7hc4` (2010–19), `e67z-kt2n` (pre-2010) | Filter the work description for soft-story / non-ductile concrete retrofit wording and ordinance numbers. Confirm the numbers: soft-story is believed to be 183893 and non-ductile concrete 183894. Join on `apn`. This only infers that a retrofit was permitted, not that it was completed or required. |
 
-**Not available:** a clean public list of unretrofitted buildings. LADBS publishes orders and
-lists, not a dataset. Don't scrape the LA Times' list (copyright). Say plainly in Method that the
+**Program lists, by address only:** the City publishes its retrofit program lists on
+data.lacity.org: Building and Safety - Soft-Story Compliance (`dqq4-799r`, with certificate of
+compliance dates) and NDC Building Level (`ke3z-xgni`, with work-completion dates), both by street
+address with no parcel number and no stated license. The site does not join them to footprints
+(permits carry the parcel number, so it reads permits) and shows only their counts on Method. Don't scrape the LA Times' list (copyright). Say plainly in Method that the
 site can't tell anyone whether their building needs a retrofit, and link the City's official
 lookup.
 

@@ -3,7 +3,7 @@
     "year": 1933,
     "date": "1933-03-10",
     "title": "Long Beach earthquake",
-    "text": "A magnitude 6.4 earthquake near Long Beach killed about 120 people, most of them in collapsed unreinforced masonry buildings. In the following months the state passed the Field Act for public school construction and the Riley Act, which made every city and county run a building department and set a minimum horizontal (earthquake) force that most new buildings had to be designed for.",
+    "text": "A magnitude 6.4 quake near Long Beach killed about 120 people, most in collapsed masonry buildings, and led the state to write its first earthquake rules for buildings.",
     "source": {
       "name": "USGS: M6.4 March 10, 1933 Long Beach earthquake",
       "url": "https://www.usgs.gov/programs/earthquake-hazards/science/m64-march-10-1933-long-beach-california-earthquake"
@@ -13,7 +13,7 @@
     "year": 1971,
     "date": "1971-02-09",
     "title": "San Fernando earthquake",
-    "text": "A magnitude 6.6 earthquake centered near Sylmar killed more than 60 people, most of them in collapsed buildings at the Veterans Administration hospital. California followed with the Alquist-Priolo fault zoning law and a hospital safety act in 1972, and the 1976 Uniform Building Code tightened detailing for concrete buildings.",
+    "text": "A magnitude 6.6 quake near Sylmar killed more than 60 people; California passed fault zoning and hospital seismic safety laws, and the 1976 code tightened concrete design.",
     "source": {
       "name": "California Geological Survey: 1971 San Fernando earthquake",
       "url": "https://www.conservation.ca.gov/cgs/earthquakes/san-fernando"
@@ -23,7 +23,7 @@
     "year": 1994,
     "date": "1994-01-17",
     "title": "Northridge earthquake",
-    "text": "A magnitude 6.7 earthquake under the San Fernando Valley collapsed wood-frame apartments built over open ground-floor parking, killing 16 people at Northridge Meadows, and caused brittle fractures at welded steel beam-column connections. Those fractures led to federal design guidance (FEMA-350, 2000) and new steel provisions in building codes, and the parking-level collapses became the pattern behind later soft-story retrofit rules.",
+    "text": "A magnitude 6.7 quake under the San Fernando Valley collapsed apartments over parking, killing 16 at one complex, and cracked welded steel joints, prompting new steel rules.",
     "source": {
       "name": "NIST IR 5396: 1994 Northridge Earthquake, Performance of Structures",
       "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/IR/nistir5396.pdf"
@@ -33,7 +33,7 @@
     "year": 2015,
     "date": "2015-10-09",
     "title": "Los Angeles retrofit ordinance",
-    "text": "The City of Los Angeles adopted Ordinance 183,893, requiring retrofits of wood-frame buildings of two or more stories with ground-floor parking or similar open space built under codes before January 1, 1978, and of concrete buildings whose permit application predates January 13, 1977. Owners have 7 years for soft-story work and 25 years for concrete work, counted from the city's order to comply.",
+    "text": "Los Angeles required retrofits of pre-1978 wood buildings of two or more stories over parking and pre-1977 concrete ones; detached houses and duplexes are exempt.",
     "source": {
       "name": "Los Angeles City Clerk: Council File 14-1697-S1",
       "url": "https://lms.lacity.gov/files/14-1697-S1"

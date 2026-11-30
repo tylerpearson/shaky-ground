@@ -1,10 +1,11 @@
-// PMTiles archives for MapLibre. Archives stream by HTTP Range request; where the host can't
-// serve byte ranges, each archive is read whole, once.
+// The map's data sources: PMTiles archives, and small GeoJSON files. Archives stream by HTTP
+// Range request; where the host can't serve byte ranges, each archive is read whole, once.
 //   pmtilesSource(url)          one archive, as a pmtiles:// source URL
 //   regionalSource(name, dir)   a set of archives split by z10 tile (dir/index.json lists them),
 //                               as one regional://<name> source URL
 //   warmRegion(name, bounds)    fetch the headers of a set's archives under a lon/lat box ahead of
 //                               its tiles
+//   addGeoJSONSource(gl, id, url, attribution?)  a GeoJSON source that fills when its file arrives
 // Every archive's header and root directory are fetched as soon as it is known to be needed, so a
 // tile read later costs one round trip, not two or three.
 const absolute = (url) => new URL(url, location.href).href;
@@ -138,4 +139,14 @@ export function regionalSource(name, dir) {
 
 export function warmRegion(name, bounds) {
   regionalSets.get(name)?.warm(bounds).catch(() => {});
+}
+
+// A GeoJSON source that starts empty and takes its file when it arrives. A missing file
+// leaves it empty: the layers on it draw nothing, and the rest of the map is untouched.
+export function addGeoJSONSource(gl, id, url, attribution) {
+  gl.addSource(id, { type: "geojson", data: { type: "FeatureCollection", features: [] }, ...(attribution && { attribution }) });
+  fetch(url)
+    .then((r) => (r.ok ? r.json() : null))
+    .then((data) => data && gl.getSource(id)?.setData(data))
+    .catch(() => {});
 }

@@ -41,7 +41,7 @@ export const MAP = Object.freeze({
   road: "#fdfdff",
   ink: "#131426",
   signal: "#ed4423", // quake marks
-  select: "#ffffff", // the selected or lit building
+  rim: "#ffffff", // the rim of a quake mark
   context: "#dcdde6", // every building off the open block
 });
 

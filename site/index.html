@@ -18,7 +18,10 @@
   <link rel="stylesheet" href="css/replay.css" />
   <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js" integrity="sha384-pbKNZbDshUsLnZMIVsn/t+j3xEY9PGfuX5Z22l5rcy/obXz3EwaMx1F5d9sRsJMn" crossorigin="anonymous" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous" defer></script>
-  <script type="module" src="js/main.js"></script>
+  <!-- When main.js or a module it imports cannot load, the page says so (#load-failed) and
+       app.css takes away the search, the key and the band, as for missing data. -->
+  <script type="module" src="js/main.js"
+    onerror="document.body.dataset.nodata = ''; document.getElementById('load-failed').hidden = false"></script>
 </head>
 <body>
   <a class="skip" href="#map">Skip to map</a>
@@ -29,7 +32,9 @@
         aria-label="Address" role="combobox" aria-autocomplete="list" aria-controls="q-list" aria-expanded="false" />
       <ul id="q-list" role="listbox" aria-label="Addresses" hidden></ul>
     </div>
-    <div class="rail-body" id="rail-body"></div>
+    <div class="rail-body" id="rail-body">
+      <p id="load-failed" hidden>The page did not load.<a href="" onclick="location.reload(); return false">Reload</a></p>
+    </div>
   </aside>
 
   <main class="stage" id="stage">

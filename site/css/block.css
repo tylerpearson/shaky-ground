@@ -29,8 +29,7 @@ button.receipt-addr {
   padding: 0; border: 0; text-align: left; line-height: 1.35;
   text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
 }
-button.receipt-addr:hover, button.receipt-addr[aria-pressed="true"] { text-decoration-color: currentColor; }
-button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
+button.receipt-addr:hover { text-decoration-color: currentColor; }
 /* Second lines sit under the address, past the swatch and its gap. */
 .receipt-ground, .receipt-facts, .receipt-link {
   display: block; margin-left: calc(10px + var(--s-2)); font-size: var(--t-12); line-height: 1.35; color: var(--ink-2);
@@ -57,17 +56,27 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .card .receipt-facts, .card .receipt-ground { margin-top: 2px; }
 
 /* ---------- block panel ---------- */
-.block-panel { --roof: 144px; container-type: inline-size; }
-.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-3); }
+/* --roof: a strip's top to its ground line. --plot: the tallest bar and the milestone rules,
+   under the height label and the diamond (street) or the rule years (years). */
+.block-panel { --roof: 144px; --plot: calc(var(--roof) - 24px); container-type: inline-size; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-4); }
+.diamond { display: block; flex: none; width: 5px; height: 5px; background: var(--ink); transform: rotate(45deg); }
+
+/* The receipts come first in the panel (the phone order) and stand in the right column here.
+   That column holds the longest single-permit term on one line (12px, past the swatch). */
+.panel-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 272px; gap: var(--s-6); align-items: start; }
+.receipts { grid-column: 3; grid-row: 1; }
+
+/* Each strip under its title, set like the rail's section titles; both title lines are one
+   height, so the two strips keep one ground line. */
+.strip-group { min-width: 0; }
+.strip-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-3); height: 20px; margin-bottom: var(--s-2); }
+.strip-title { margin: 0; font: 600 var(--t-14) / 1.2 var(--font); font-stretch: var(--wdth-text); }
 .panel-legend {
-  display: flex; align-items: center; gap: 6px; width: fit-content; margin: var(--s-1) 0 0;
+  position: relative; display: flex; align-items: center; gap: 6px; flex: none;
   font-size: var(--t-12); line-height: 1.35; color: var(--ink-2); text-decoration-color: var(--rule);
 }
 .panel-legend:hover { text-decoration-color: currentColor; }
-.diamond { display: block; flex: none; width: 5px; height: 5px; background: var(--ink); transform: rotate(45deg); }
-
-/* The receipts column holds the longest single-permit term on one line (12px, past the swatch). */
-.panel-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 272px; gap: var(--s-6); align-items: start; }
 
 /* The street strip and the years strip share one ground line, var(--roof) from their tops. */
 .strip { position: relative; min-width: 0; }
@@ -81,9 +90,14 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 /* The lane names sit in a gutter left of the row; the row scrolls, the gutter does not. */
 .street { --names: 60px; display: grid; grid-template-columns: var(--names) minmax(0, 1fr); column-gap: var(--s-2); }
 .street::after { left: calc(var(--names) + var(--s-2)); }
-.lane-names { display: flex; flex-direction: column; padding-top: calc(var(--roof) + 2px); }
-.lane-names span { height: 10px; line-height: 10px; text-align: right; }
-.slots { position: relative; display: flex; align-items: flex-start; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+/* A name's 12px row centers on its 10px lane (lanes: 2px down, a 12px pitch). */
+.lane-names { display: flex; flex-direction: column; padding-top: calc(var(--roof) + 1px); }
+.lane-names span { height: 12px; font-size: var(--t-11); line-height: 12px; text-align: right; }
+/* The inline padding is the reach of the selected bar's outline (2px, 1px out). */
+.slots {
+  position: relative; display: flex; align-items: flex-start; padding-inline: 3px;
+  overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+}
 .slot {
   --gap: clamp(1px, calc((100% - 9.99px) * 1000), 2px); /* 2px, or 1px once a slot is under 10px */
   position: relative; display: flex; flex: none; flex-direction: column;
@@ -91,7 +105,7 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 }
 .slot .roof { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; height: var(--roof); }
 .slot .bar {
-  display: block; height: var(--bar); margin-right: var(--gap);
+  display: block; height: max(3px, calc(var(--bar) * var(--plot))); margin-right: var(--gap);
   background: var(--c); border-radius: var(--radius) var(--radius) 0 0;
 }
 .slot[data-nh] .bar { background: none; box-shadow: inset 0 0 0 1px var(--c); }
@@ -104,7 +118,7 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .slot[aria-pressed="true"] .bar { outline: 2px solid var(--ink); outline-offset: 1px; }
 
 .lanes { display: flex; flex-direction: column; gap: 2px; margin: 2px var(--gap) 0 0; }
-.lane { display: block; height: 8px; background: var(--wash); }
+.lane { display: block; height: 10px; background: var(--wash); }
 .lane[data-ne] { background: var(--hatch); }
 .lane[data-on][data-zone="liq"] { background: var(--zone-liq); }
 .lane[data-on][data-zone="sl"] { background: var(--zone-slide); }
@@ -125,7 +139,7 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .ybar.none { left: 0; width: 10px; background: var(--era-none); }
 .ybar[data-lit] { z-index: 1; outline: 1px solid var(--ink); outline-offset: 1px; }
 .ybar[data-selected] { z-index: 2; outline: 2px solid var(--ink); outline-offset: 1px; }
-.rule { position: absolute; bottom: 0; width: 1px; height: 120px; background: color-mix(in srgb, var(--ink) 35%, transparent); }
+.rule { position: absolute; bottom: 0; width: 1px; height: var(--plot); background: color-mix(in srgb, var(--ink) 35%, transparent); }
 .rule-label { position: absolute; bottom: calc(100% + var(--s-1)); left: 0; transform: translateX(-50%); color: var(--ink); }
 .era-band { position: relative; height: 4px; margin-top: 2px; }
 .era-band i { position: absolute; top: 0; height: 100%; }
@@ -138,22 +152,27 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 /* A narrow stage (the 821-1099px rail) puts the receipts in a row of three under the strips. */
 @container (max-width: 760px) {
   .panel-body { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-5) var(--s-5); }
-  .receipts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); }
+  .receipts { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-5); }
 }
 
 /* ---------- phone: the drawer is a block in the page flow ---------- */
 @media (max-width: 820px) {
+  /* The title, the receipts and the By address strip fit under a 44svh map: a shorter roof,
+     and the oldest and the newest side by side under the selected building. */
+  .block-panel { --roof: 120px; }
   .block-panel, .card-panel { padding: var(--s-4) var(--gutter) var(--s-5); }
+  .panel-head { margin-bottom: var(--s-3); }
   .panel-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
-  .receipts { grid-column: auto; display: flex; flex-direction: column; }
+  .receipts { grid-column: auto; grid-row: auto; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-3) var(--s-4); }
+  .receipts > [data-selected] { grid-column: 1 / -1; }
+  .receipt-ground { font-size: var(--t-14); }
   .panel-close { width: 44px; height: 44px; margin: -12px -12px 0 0; }
   /* The row scrolls sideways under a finger-sized slot. */
   .slot { width: clamp(28px, calc(100% / var(--n)), 44px); }
-  /* An address stays a line of text; its touch target is 44px. */
-  button.receipt-addr { position: relative; }
-  button.receipt-addr::after { content: ""; position: absolute; inset: -12px 0; }
-  .receipt a, .panel-legend { display: inline-flex; align-items: center; min-height: 44px; }
-  .panel-legend { margin-top: 0; }
+  /* An address, a term and the legend stay lines of text; their touch targets reach past
+     them to 44px. */
+  button.receipt-addr, .receipt-link a { position: relative; }
+  button.receipt-addr::after, .receipt a::after, .panel-legend::after { content: ""; position: absolute; inset: -12px 0; }
 }
 
 /* ---------- search dropdown rows (#q-list, the search agent's) ---------- */
@@ -167,6 +186,9 @@ button.receipt-addr[aria-pressed="true"] { text-decoration-thickness: 2px; }
 .q-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .q-city { color: var(--ink-2); }
 .q-year { display: flex; flex: none; align-items: center; gap: 6px; font-size: var(--t-12); color: var(--ink-2); }
+@media (max-width: 820px) {
+  #q-list li { min-height: 44px; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .panel-close { transition: none; }

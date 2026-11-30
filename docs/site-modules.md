@@ -12,8 +12,10 @@ js/state.js         store (get/set/subscribe) + URL hash parse/format
 js/bus.js           event bus for moments (a click, a tick), not facts
 js/data.js          JSON loading, building records
 js/map.js           the MapLibre view and the map API below
-js/zones.js         zone layers, hatch image, fault lines
-js/tiles.js         pmtiles:// and regional:// protocols
+js/zones.js         zone layers, hatch image, fault lines, county mask; showZones
+js/shaking.js       Northridge shaking contours: addShakingLayers, showShaking
+js/rings.js         ink rings on the roofs of the selected and lit buildings, over the map
+js/tiles.js         map data sources: pmtiles:// and regional:// protocols, GeoJSON files
 js/key.js           legend: era ramp, zone switches
 js/tip.js           hover tooltip (map; reusable by charts)
 js/drawer.js        the drawer's open/close mechanics
@@ -21,15 +23,17 @@ js/format.js        every number and every zone/era word on the page
 js/dom.js           h() and s() element builders
 js/era.js           eras, zones, colors (the only place colors live in JS)
 
-js/replay.js        replay agent     -> #band
-js/block.js         block agent      -> #drawer (through drawer.js)
-js/card.js          block agent
+js/replay.js        replay agent     -> #band; the replay's clock and modes
+js/timeline.js      replay agent     the band's view: transport, track, chip
+js/quakes.js        replay agent     the catalog as typed arrays; mark and trace math
+js/block.js         block agent      -> #drawer (through drawer.js); the controller
+js/blockview.js     block agent      the block panel's drawing: receipts and the two strips
+js/card.js          block agent      the single-building card
 js/search.js        search agent     -> #q, #q-list
 js/rail.js          rail agent       -> #rail-body
+js/chart.js         rail agent       By era and By place
+js/method.js        method.html      fills [data-meta] from meta.json
 ```
-
-`replay.js`, `block.js`, `card.js`, `search.js` and `rail.js` ship as small working stubs.
-Replace the file, keep the exports.
 
 ## Facts and moments
 
@@ -43,7 +47,7 @@ read it and subscribe; they redraw from it and nothing else.
 | `camera` | `{center:[lon,lat], zoom, pitch, bearing}` | main (on `moveend`) | Mirror of the map camera, for the URL. Read-only for modules: to move the map call `map.flyTo`. |
 | `zones` | `{liq, sl, ap}` booleans | key.js | Which zone switches are on. |
 | `block` | block key or `null` | block.js | The open block. The map draws every other building in `context` gray. |
-| `building` | building id or `null` | block.js | The selected building. The map draws it white (`select`, feature-state `sel`), not `--signal`. |
+| `building` | building id or `null` | block.js | The selected building. The map keeps its era color and draws a 2.5px ink ring on its roof (`map.select`, called by block.js), never white and never `--signal`. |
 | `t` | epoch seconds or `null` | replay.js | Where the playhead rests. `null` is the start (Jan 1981). Write on pause, seek end and stop, not per frame. |
 | `playing` | boolean | replay.js | True while the replay runs. The map drops building opacity to 0.5. |
 
@@ -104,15 +108,27 @@ data.meta                  // meta.json
 data.milestones            // content/milestones.json
 data.quakes()              // Promise<{source, minMag, t, lon, lat, mag}> columnar, loaded once (no depth)
 data.block(key)            // Promise<{key, street, city, hundred, side, buildings: record[]} | null>
-data.searchEntries(text)   // Promise<record[]> every address in the shard `text` falls in ([] when none)
+data.searchEntries(text)   // Promise<record[] | null>: every address in the shard `text` falls in;
+                           // [] when no shard holds it; null when the text is too short to name
+                           // its shard yet (more letters are needed)
 ```
+
+Search shards: `search/index.json` is `{ shards: [...] }`, each key naming
+`search/<key>.json`. Keys are 2 to 4 characters of the normalized street string: a
+two-character shard over 400,000 bytes is split by the third character, a three-character
+one by the fourth, and an address whose street string is shorter than the split depth stays
+in the shard named by its whole string. Lookup takes the longest listed key that is a
+prefix of the typed street string (docs/architecture.md).
 
 A block key is `[{dir}-]{street-slug}-{hundred}-{even|odd}-{zip5}`, with the street's
 direction as a prefix when the roll has one (`n-spring-st-200-even-90012`), so the N and S
 halves of a street are different blocks. The ZIP is always the last part.
 
-`data.js` also exports `TILES` (`{buildingsDir, cellsUrl, zonesUrl}`), which main hands to
-the map so it can start on its tiles before any JSON arrives.
+`data.js` also exports `TILES` (`{buildingsDir, cellsUrl, zonesUrl, outsideUrl,
+shakingUrl}`; `outsideUrl` is `data/outside.json`, `shakingUrl` is
+`data/shakemap-northridge.json`), which main passes to `createMapView` as `tiles` so the map
+can start on its tiles before any JSON arrives. Either GeoJSON file may be missing; the map
+then draws without the county mask or the contours.
 
 ## Map API (`map`)
 
@@ -133,7 +149,12 @@ map.setQuakeCatalog(fc)             // once: every quake as a Point feature with
 map.setQuakes({ n, ids, r, o })     // per frame: the first n entries of ids, r and o are the marks to
                                     // draw now (feature-state `r`, `o`, design.md section 7); every
                                     // other mark is cleared
-map.highlight(ids)                  // lights these building ids white (feature-state `lit`); highlight([]) clears
+map.select(building)                // the heavy ink ring on the selected building's roof: a record with
+                                    // { id, lon, lat, h }, or null to take it away. block.js calls it
+map.highlight(buildings)            // light ink rings on these records' roofs; they keep their era
+                                    // color; highlight([]) clears
+map.setShaking(on)                  // shows or hides the Northridge shaking contours with a 600 ms fade;
+                                    // a no-op when shakemap-northridge.json is missing
 map.buildingById(id)                // record from the loaded tiles, or null
 map.on(event, fn)                   // pointer and camera events, below; returns an off function
 map.render(state)                   // main calls this on every store change; do not call it
@@ -156,9 +177,22 @@ Rules:
   its paint already exist; replay hands it the catalog once with `setQuakeCatalog` and then
   only writes feature-state with `setQuakes`, every animation frame, with no throttle.
 - Do not call `gl.setFilter` / `setPaintProperty` on the building layers: set `block` /
-  `building` / `playing` in the store, or call `highlight`. Selection (`sel`) and
-  highlight (`lit`) are feature-state; the building filters change only when `block`
-  changes (both layers in one frame, so one tile reload).
+  `building` / `playing` in the store, or call `highlight`. Selection and highlight are ink
+  rings on roofs (2.5px selected, 1.25px lit), DOM elements that rings.js places over the
+  map on every render: a line layer lies on the ground, behind the walls, and under terrain
+  MapLibre drapes it beneath every building. Neither changes a building's color and era.js
+  has no `MAP.select`. The building filters change only when `block` changes (both layers
+  in one frame, so one tile reload).
+- Zone switches: `showZones(gl, zones)` (zones.js) sets the visibility of each switched
+  zone's fill and outline; the `ap` switch also shows and hides `faults` and
+  `faults-inferred`. The hatch has no switch.
+- Shaking contours: `addShakingLayers(gl, { url, beforeLabels, before })` (shaking.js) adds
+  the source and `shaking-casing` / `shaking-line` (under `beforeLabels`, with the fault
+  traces) and `shaking-label` (under `before`), hidden; `showShaking(gl, on)` fades them.
+  Keep the lines below the buildings: a line layer above a fill-extrusion layer is a second
+  terrain pass on every frame (3 to 4 fps in Northridge mode when it sat there). The county mask and the contours are GeoJSON files loaded by
+  `addGeoJSONSource` (tiles.js); a missing file leaves its layers empty. Only
+  `map.setShaking` calls it, and only the replay calls `map.setShaking`.
 - Hover does no per-frame work beyond one hit test per animation frame. Picking takes the
   nearest building in a 6px box around a mouse pointer, 14px for touch and pen.
 - Two replay designs were measured and rejected: `setData` on the `quakes` source every
@@ -167,12 +201,13 @@ Rules:
   whole catalog (about 575 ms a frame).
 
 Layer ids, bottom to top, for reference: `background`, `park`, `hillshade`, `cells`,
-`zone-ap-fill`, `zone-liq-fill`, `zone-slide-fill`, `zone-ne-hatch`, `water`, `waterway`,
-`zone-liq-line`, `zone-slide-line`, `zone-ap-line`, roads, `faults`, `faults-inferred`,
-street-name labels, `buildings`, `buildings-block`, `quakes`, place labels. Sources:
-`buildings` (regional://, layer `buildings`), `cells`, `zones`, `quakes` (GeoJSON).
-Every building is drawn by exactly one of the two building layers (on the open block, or
-the rest); there is no `building-selected` layer.
+`zone-ap-fill`, `zone-liq-fill`, `zone-slide-fill`, `zone-ne-hatch`, `zone-liq-line`,
+`zone-slide-line`, `zone-ap-line`, `outside-fill`, `outside-line`, `water`, `waterway`,
+roads, `faults`, `faults-inferred`, `shaking-casing`, `shaking-line`, street-name labels,
+`buildings`, `buildings-block`, `shaking-label`, `quakes`, place labels. Sources:
+`buildings` (regional://, layer `buildings`), `cells`, `zones`, `outside` (GeoJSON),
+`shaking` (GeoJSON), `quakes` (GeoJSON). Every building is drawn by exactly one of the two
+building layers (on the open block, or the rest); the rings are not a layer.
 
 The basemap, hillshade, sky and light are `style/basemap.json`. Terrain is switched on in
 `map.js` on screens wider than 820px and stays on; there is no slow-frame fallback. Both
@@ -197,9 +232,13 @@ export function initReplay({ map, root, data, state, bus })
   the URL): move the playhead and redraw the marks for that moment.
 - Play resumes the current mode; at the end of the catalog the next Play restarts it.
 - Northridge: emit `deselect` (close the open panel), `await map.flyTo({ center:
-  [-118.537, 34.213], zoom: 10.5 })`, hold 600 ms on the mainshock, then play, with the
-  track zoomed to January 17–31, 1994. The chip is a toggle; pressing it again leaves the
-  mode.
+  [-118.537, 34.213], zoom: 10.5 })`, hold 600 ms on the mainshock, call
+  `map.setShaking(true)`, then play, with the track zoomed to January 17–31, 1994. Marks
+  that finish their life stay at a low floor (design.md section 7) until the mode is left,
+  and the last frame stays when the window ends. The chip is a toggle; pressing it again,
+  or any return to the whole catalog, leaves the mode: clear every mark and call
+  `map.setShaking(false)`.
+- The band shows a visible title, `Earthquakes`.
 - Announce play state in a visually hidden `role="status"` element; update the range's
   `aria-valuetext` only while paused.
 - Styles: `css/replay.css`. The band's box (grid cell, height, `--band` background, phone
@@ -223,22 +262,27 @@ export function close()
 - The drawer is a shell service, so the panel and the card share one frame:
 
   ```js
-  drawer.open(view, node, { label })   // view: "block" (320px) or "card" (168px); replaces the content
+  drawer.open(view, node, { label })   // view: "block" or "card"; replaces the content
   drawer.close()
   drawer.el                             // #drawer
   drawer.isOpen
-  drawer.covers                         // px of the stage the open drawer hides (0 on the phone)
+  drawer.covers                         // px of the stage the open drawer hides, measured live
+                                        // (0 on the phone); read it after the content is in
   ```
 
-  `drawer.open` handles the slide, `inert`, the phone scroll-into-view and the region
-  label. The close button is part of your content; it calls `close()`. `drawer.open` does
+  The drawer is as tall as its content, up to 62% of the stage (there is no `--panel-h` or
+  `--card-h`), and scrolls inside past that. `drawer.open` handles the slide, `inert`, the
+  phone scroll-into-view and the region label. The close button is part of your content; it calls `close()`. `drawer.open` does
   not move keyboard focus; if the panel should take it, do that in `openBlock`.
 - Camera: `map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]))` on open; it frames
   the block, roofs included, unless the block is already in view and large enough.
-- Lighting a bar's building on the map: `map.highlight([id])`, and `map.highlight([])` on
+- Lighting a bar's building on the map: `map.highlight([record])`, and `map.highlight([])` on
   leave. `bus.on("hover-building", ...)` gives the reverse direction.
 - `drawer.open` sets `body[data-drawer]` to the view (`block` or `card`) while the drawer is
   open; app.css uses it for the phone layout (the map at 44svh).
+- The panel title is `W 7th St, 1201–1281, Los Angeles 90731`: street, the lowest and
+  highest house number joined by an en dash, the roll's mailing city, ZIP. The strips are
+  titled `By address` and `By year built`; on the phone the receipts come before them.
 - `card.js` exports the pure renderer for one building (`renderCard(building) -> Node`),
   used by `openBuilding`.
 - Styles: `css/block.css` (everything inside `#drawer`). The drawer's position, size,
@@ -253,11 +297,13 @@ export function initSearch({ input, list, onPick, data })   // -> { show(text | 
 - `input` is `#q` (already a labelled combobox pointing at `#q-list`); `list` is `#q-list`
   (`role="listbox"`, `hidden`).
 - `data.searchEntries(text)` returns the building records of the one shard the text falls
-  in; filter and rank them yourself.
+  in (the longest listed key that prefixes the street string), `[]` when none does, or
+  `null` when more letters are needed to name the shard; filter and rank them yourself.
 - Call `onPick(record)` with the chosen record. main emits `select-building` with it, which
   opens the block or the card and moves the camera.
-- `show(text)` puts the selected building's "address, City" in the field (selections made
-  elsewhere, such as a map pick); `show(null)` empties it.
+- `show(text)` puts the selected building's address in the field in the block title's
+  format, `1245 W 7th St, Los Angeles 90731` (selections made elsewhere, such as a map
+  pick); `show(null)` empties it.
 - A query with no match lists one row, `No address found`.
 - Styles: `css/block.css` owns the dropdown rows; `app.css` styles the field itself and
   positions `#q-list` under it at `--z-dropdown`.
@@ -269,15 +315,18 @@ export function renderRail(root, meta, milestones)
 ```
 
 - `root` is `#rail-body`. The title and the search field are above it and are not yours.
-- Render, as direct children of `root`, in this order: `<p class="headline">` (two
-  sentences: the pre-1972 share, then the all-footprints baseline), then one `<section>`
-  each for By era, Code milestones, By place, then the Method link and build date. The By
+- Render, as direct children of `root`, in this order: `<p class="headline">` (three
+  sentences, design.md section 11: the pre-1972 share of footprints with a year, the share
+  of those in a liquefaction zone, the share of those built since), then one `<section>`
+  each for By era, Milestones, By place, then the Method link and build date. The By
   place toggle sits in that section's heading line. On the phone `root` is `display: contents`: each direct
   child becomes an item of the page column, `app.css` gives it the 16px gutter and moves
   `.headline` above the search field. Do not wrap the children in an extra container.
 - `app.css` styles `.headline` and section `h2` (the type roles of design.md section 9);
   the charts, the table and the milestones are yours, in `css/rail.css`.
-- `site/method.html` is yours too.
+- `site/method.html`, `js/method.js` and `css/method.css` belong to the Method page;
+  `method.js` fills `[data-meta]` spans from meta.json and, when the tab came from the map,
+  turns links back to the map into a history step so the reader's block is still open.
 
 ## DOM mount points (`index.html`)
 
@@ -291,7 +340,7 @@ export function renderRail(root, meta, milestones)
 | `#map` | shell | MapLibre container. |
 | `#map-ramp` | shell (key.js) | Compact era ramp on the map, phone only. |
 | `#map-tip` | shell (tip.js) | Map tooltip. |
-| `#key` | shell (key.js) | Era key and zone switches. |
+| `#key` | shell (key.js) | Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated). Top left of the stage on desktop; after the band on the phone. |
 | `#drawer` | shell frame, block agent content | Only through `drawer.open` / `drawer.close`. |
 | `#band` | replay agent | Empty at load. |
 

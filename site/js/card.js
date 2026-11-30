@@ -7,11 +7,20 @@
 import { h } from "./dom.js";
 import { eraColor } from "./era.js";
 import { builtWords, count, feet, retrofitTerm, retrofitWords, zoneTerms, zoneWords } from "./format.js";
+import { zipOf } from "./data.js";
 
 // The City's own records, which are where a permit's status lives (data/raw/retrofits.meta.json,
 // lookup.propertyActivityReport). Only LADBS permits are joined, so only City of LA buildings
 // carry `rt`.
 const LADBS_RECORDS = "https://www.ladbsservices2.lacity.org/OnlineServices/?service=plr";
+
+// "1245 W 7th St, Los Angeles 90731": an address and its situs city with the ZIP of its block,
+// so two same-named streets in one city read apart. No ZIP without a block key; any part may
+// be missing.
+export function placeName({ addr = null, city = null, blk = null }) {
+  const where = [city, blk && zipOf(blk)].filter(Boolean).join(" ");
+  return [addr, where].filter(Boolean).join(", ");
+}
 
 // "Liquefaction zone", "Soft-story retrofit permit issued 2018": the plain words, for
 // tooltips and spoken labels.
@@ -58,7 +67,7 @@ export function renderReceipt(building, { label = null, long = false, addressAs 
 // The single-building card: a searched address with no block, or a clicked building outside
 // any block.
 export function renderCard(building) {
-  const place = [building.addr ?? "Address not recorded", building.city].filter(Boolean).join(", ");
+  const place = placeName({ ...building, addr: building.addr ?? "Address not recorded" });
   return h("div", { class: "card" }, renderReceipt(building, {
     long: true, facts: true, records: true,
     addressAs: h("h2", { class: "receipt-addr panel-title", tabindex: "-1" }, place),

@@ -14,14 +14,16 @@ export function createDrawer(el, { frame = null } = {}) {
       return "open" in el.dataset;
     },
     // The stage pixels the open drawer covers at the bottom (none on the phone, where it is
-    // a block in the page flow).
+    // a block in the page flow). The drawer is as tall as its content (app.css caps it), so
+    // this is measured at the call: ask after the content is in.
     get covers() {
       return this.isOpen && !phone.matches ? el.offsetHeight : 0;
     },
-    // view: "block" or "card". Replaces whatever the drawer held.
+    // view: "block" or "card". Replaces whatever the drawer held, from its top.
     open(view, content, { label } = {}) {
       el.dataset.view = view;
       el.replaceChildren(content);
+      el.scrollTop = 0;
       if (label) el.setAttribute("aria-label", label);
       el.inert = false;
       el.dataset.open = "";

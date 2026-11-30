@@ -1,7 +1,9 @@
 // The map view: a light basemap (style/basemap.json), a mosaic of 250 m cells below
 // BUILDING_ZOOM, every building extruded to its height from it, both colored by
-// construction era, standing on the hazard zones (zones.js), with the replay's quake
-// marks on top. Layer order and paint are docs/design.md sections 3, 4 and 7.
+// construction era, standing on the hazard zones (zones.js), with the Northridge shaking
+// contours (shaking.js) and the replay's quake marks on top, and ink rings on the roofs of
+// the selected and lit buildings (rings.js). Layer order and paint are docs/design.md
+// sections 3, 4 and 7.
 //
 // createMapView returns the only handle the rest of the app holds (docs/site-modules.md).
 // What is drawn follows the store through render(state); what the pointer does leaves as
@@ -14,6 +16,8 @@ import { fromTile } from "./data.js";
 import { changed } from "./state.js";
 import { pmtilesSource, regionalSource, warmRegion } from "./tiles.js";
 import { addZoneLayers, showZones } from "./zones.js";
+import { addShakingLayers, showShaking } from "./shaking.js";
+import { createRoofRings } from "./rings.js";
 
 const BASEMAP = "style/basemap.json";
 const BUILDINGS = "buildings"; // source id, and its source layer
@@ -25,7 +29,7 @@ export const BUILDING_ZOOM = 14; // buildings rise from here; cells fade out acr
 const WARM_FROM = BUILDING_ZOOM - 2;
 // Basemap anchors (style/basemap.json): ground layers, then water, roads, labels.
 const FIRST_WATER = "water";
-const FIRST_ROAD = "highway_minor";
+const FIRST_LABEL = "water_name_point_label"; // the lines on the ground end here
 const FIRST_PLACE_LABEL = "label_neighbourhood"; // street and water names stay under the roofs
 const NO_HEIGHT = 0; // a footprint with no recorded height lies flat
 const OPACITY = { rest: 1, replay: 0.5 };
@@ -36,7 +40,7 @@ const GROUND_SLACK_M = 0.5; // the camera's center is on the ground when within 
 const phone = matchMedia("(max-width: 820px)"); // app.css stacks the page into one column here
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// tiles: { buildingsDir, cellsUrl, zonesUrl }. camera: where to start, or null for the
+// tiles: { buildingsDir, cellsUrl, zonesUrl, outsideUrl?, shakingUrl? }. camera: where to start, or null for the
 // first-load view. covered(): the pixels of the map that overlays hide, { top, right,
 // bottom, left }, so reveal() can frame things in what is left.
 export function createMapView(container, { tiles, camera, covered = () => ({}) }) {
@@ -49,6 +53,7 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
   const cam = createCamera(gl, covered);
   const buildings = createBuildingStyle(gl);
   const quakes = createQuakeMarks(gl);
+  const rings = createRoofRings(gl, { depth: () => viewDepth(gl), drawn: (h) => drawnHeight(h, gl.getZoom()) });
   let drawn = null; // last state rendered
 
   const ready = new Promise((resolve) => gl.once("load", () => {
@@ -66,7 +71,6 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
   function paint(state, prev) {
     if (changed(state, prev, "zones")) showZones(gl, state.zones);
     if (changed(state, prev, "block")) buildings.openBlock(state.block);
-    if (changed(state, prev, "building")) buildings.select(state.building);
     if (changed(state, prev, "playing")) buildings.dim(state.playing);
   }
 
@@ -78,9 +82,14 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
     reveal: cam.reveal,
     setQuakeCatalog: quakes.setCatalog,
     setQuakes: quakes.set,
-    highlight: buildings.highlight,
+    // The ring on the selected building's roof, { id, lon, lat, h }; null takes it away.
+    select: rings.select,
+    // Light rings on these buildings' roofs (same records); highlight([]) clears.
+    highlight: rings.light,
+    // The Northridge shaking contours, faded in or out; nothing when their file is missing.
+    setShaking: (on) => showShaking(gl, on),
 
-    // Draws the map for a store state: zone switches, open block, selected building, replay.
+    // Draws the map for a store state: zone switches, open block, replay.
     render(state) {
       const prev = drawn;
       drawn = state;
@@ -91,14 +100,17 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
     buildingById(id) {
       if (!gl.getSource(BUILDINGS)) return null;
       const feature = gl.querySourceFeatures(BUILDINGS, { sourceLayer: BUILDINGS, filter: ["==", ["id"], id] })[0];
-      if (!feature) return null;
-      const [lng, lat] = firstPoint(feature.geometry.coordinates);
-      return fromTile(feature, { lng, lat });
+      return feature ? fromTile(feature, middleOf(feature)) : null;
     },
   };
 }
 
-const firstPoint = (coords) => (typeof coords[0] === "number" ? coords : firstPoint(coords[0]));
+// The middle of a tile feature's footprint (of its bounding box), as { lng, lat }.
+function middleOf(feature) {
+  const points = feature.geometry.coordinates.flat(feature.geometry.type === "MultiPolygon" ? 2 : 1);
+  const mid = (i) => (Math.min(...points.map((p) => p[i])) + Math.max(...points.map((p) => p[i]))) / 2;
+  return { lng: mid(0), lat: mid(1) };
+}
 
 // ---------------------------------------------------------------------------- camera
 
@@ -129,8 +141,8 @@ function createCamera(gl, covered) {
 
   // Frames [lon, lat, height in meters] points (the height is optional) in the part of the map
   // no overlay covers, so that they span about revealSpan() of its width and their roofs stay in
-  // it. Leaves the camera alone when they are all there already and span at least REVEAL.enough
-  // of it (or the camera cannot come any closer).
+  // it. Leaves the camera alone when they are all there already, centred in the middle half of
+  // it, and span at least REVEAL.enough of it (or the camera cannot come any closer).
   function reveal(points, { maxZoom = 17.5 } = {}) {
     if (!points.length) return Promise.resolve();
     gl.resize(); // on the phone the page may just have reflowed around the map
@@ -142,7 +154,9 @@ function createCamera(gl, covered) {
     const xs = px.map((p) => p.x);
     const ys = px.map((p) => p.y);
     const spans = Math.max((Math.max(...xs) - Math.min(...xs)) / width, (Math.max(...ys) - Math.min(...ys)) / height);
-    if (inView && (spans >= REVEAL.enough || gl.getZoom() >= maxZoom - 0.01)) return Promise.resolve();
+    const nearMiddle = (lo, hi, from, size) => Math.abs((lo + hi) / 2 - (from + size / 2)) <= size / 4;
+    const centred = nearMiddle(Math.min(...xs), Math.max(...xs), clear.x0, width) && nearMiddle(Math.min(...ys), Math.max(...ys), clear.y0, height);
+    if (inView && centred && (spans >= REVEAL.enough || gl.getZoom() >= maxZoom - 0.01)) return Promise.resolve();
 
     const bearing = gl.getBearing();
     const { middle, across, ahead } = groundExtent(points, bearing);
@@ -245,16 +259,15 @@ function centerPlacing(gl, lngLat, at, { zoom, pitch, bearing }) {
 
 // ---------------------------------------------------------------------------- layers
 
-// Cells keep the era color at full strength (their color is the average era); they give
-// way to the buildings as those rise across BUILDING_ZOOM.
-const CELL_OPACITY = ["interpolate", ["linear"], ["zoom"], 13.6, 1, 14.4, 0];
-// True height in meters, rising from the ground over the first third of a zoom.
-const HEIGHT = ["interpolate", ["linear"], ["zoom"], BUILDING_ZOOM, 0, BUILDING_ZOOM + 0.3, ["coalesce", ["get", "h"], NO_HEIGHT]];
+// Cells keep the era color at full strength (their color is the average era) until the
+// buildings begin at BUILDING_ZOOM, and give way to them as those rise.
+const CELL_OPACITY = ["interpolate", ["linear"], ["zoom"], BUILDING_ZOOM, 1, BUILDING_ZOOM + 0.6, 0];
+// True height in meters, rising from the ground over the first RISE of a zoom.
+const RISE = 0.3;
+const HEIGHT = ["interpolate", ["linear"], ["zoom"], BUILDING_ZOOM, 0, BUILDING_ZOOM + RISE, ["coalesce", ["get", "h"], NO_HEIGHT]];
+// The same in numbers: how tall a building of height h is drawn at a zoom.
+const drawnHeight = (h, zoom) => h * Math.min(1, Math.max(0, (zoom - BUILDING_ZOOM) / RISE));
 const NO_BLOCK = ["==", ["get", "blk"], ""]; // matches no building
-
-const flag = (name) => ["boolean", ["feature-state", name], false];
-// The selected building and the lit ones (highlight) wear MAP.select over `base`.
-const buildingColor = (base) => ["case", flag("sel"), MAP.select, flag("lit"), MAP.select, base];
 
 function addLayers(gl, tiles, quakes) {
   gl.addSource(CELLS, { type: "vector", url: pmtilesSource(tiles.cellsUrl) });
@@ -267,50 +280,33 @@ function addLayers(gl, tiles, quakes) {
   gl.addLayer({ id: CELLS, type: "fill", source: CELLS, "source-layer": CELLS, maxzoom: 15,
     paint: { "fill-color": cellEraColorExpression(), "fill-antialias": false, "fill-opacity": CELL_OPACITY } },
   FIRST_WATER);
-  addZoneLayers(gl, { url: tiles.zonesUrl, beforeWater: FIRST_WATER, beforeRoads: FIRST_ROAD });
+  addZoneLayers(gl, { url: tiles.zonesUrl, outsideUrl: tiles.outsideUrl, before: FIRST_WATER, beforeLabels: FIRST_LABEL });
 
   // Every building is drawn by one of the two: the open block, or the rest.
   const building = (id, filter, paint) => gl.addLayer({
     id, type: "fill-extrusion", source: BUILDINGS, "source-layer": BUILDINGS, minzoom: BUILDING_ZOOM, ...(filter && { filter }),
     paint: { "fill-extrusion-height": HEIGHT, "fill-extrusion-vertical-gradient": true, ...paint },
   }, FIRST_PLACE_LABEL);
-  building(BUILDINGS, null, { "fill-extrusion-color": buildingColor(eraColorExpression()),
+  building(BUILDINGS, null, { "fill-extrusion-color": eraColorExpression(),
     "fill-extrusion-opacity": OPACITY.rest,
     "fill-extrusion-opacity-transition": { duration: reducedMotion() ? 0 : FADE_MS } });
-  building(BLOCK, NO_BLOCK, { "fill-extrusion-color": buildingColor(eraColorExpression()), "fill-extrusion-opacity": 1 });
+  building(BLOCK, NO_BLOCK, { "fill-extrusion-color": eraColorExpression(), "fill-extrusion-opacity": 1 });
 
+  addShakingLayers(gl, { url: tiles.shakingUrl, beforeLabels: FIRST_LABEL, before: FIRST_PLACE_LABEL });
   quakes.addLayer(FIRST_PLACE_LABEL);
 }
 
-// What the store changes on the building layers. Opening a block is the only change that
-// refilters (both layers in one frame, so one tile reload); a pick or a highlight only
-// moves feature-state.
+// What the store changes on the building layers. Opening a block refilters both layers in
+// one frame, so one tile reload.
 function createBuildingStyle(gl) {
-  const feature = (id) => ({ source: BUILDINGS, sourceLayer: BUILDINGS, id });
-  let selected = null;
-  let lit = new Set();
-
   return {
     openBlock(block) {
       gl.setFilter(BUILDINGS, block ? ["!=", ["get", "blk"], block] : null);
       gl.setFilter(BLOCK, block ? ["==", ["get", "blk"], block] : NO_BLOCK);
-      gl.setPaintProperty(BUILDINGS, "fill-extrusion-color", buildingColor(block ? MAP.context : eraColorExpression()));
-    },
-    select(id) {
-      if (selected != null) gl.removeFeatureState(feature(selected), "sel");
-      selected = id ?? null;
-      if (selected != null) gl.setFeatureState(feature(selected), { sel: true });
+      gl.setPaintProperty(BUILDINGS, "fill-extrusion-color", block ? MAP.context : eraColorExpression());
     },
     dim(playing) {
       gl.setPaintProperty(BUILDINGS, "fill-extrusion-opacity", playing ? OPACITY.replay : OPACITY.rest);
-    },
-    // Lights these buildings in MAP.select; highlight([]) clears.
-    highlight(ids) {
-      if (!gl.getSource(BUILDINGS)) return;
-      const next = new Set(ids);
-      lit.forEach((id) => next.has(id) || gl.removeFeatureState(feature(id), "lit"));
-      next.forEach((id) => lit.has(id) || gl.setFeatureState(feature(id), { lit: true }));
-      lit = next;
     },
   };
 }
@@ -335,7 +331,7 @@ function watchPointer(gl, events, flyTo) {
     const box = [[at.x - near, at.y - near], [at.x + near, at.y + near]];
     const hit = gl.queryRenderedFeatures(at, { layers: [...BUILDING_LAYERS, CELLS] })[0];
     const building = hit && hit.layer.id !== CELLS ? hit : gl.queryRenderedFeatures(box, { layers: BUILDING_LAYERS })[0];
-    if (building) return { type: "building", key: `building:${building.id}`, building: fromTile(building, gl.unproject(at)) };
+    if (building) return { type: "building", key: `building:${building.id}`, building: fromTile(building, middleOf(building)) };
     if (hit) return { type: "cell", key: `cell:${JSON.stringify(hit.properties)}`, cell: hit.properties };
     return null;
   };
@@ -380,10 +376,10 @@ function createQuakeMarks(gl) {
   const PAINT = {
     "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["*", 1.1, R], 14, ["*", 2.4, R]],
     "circle-color": MAP.signal,
-    "circle-opacity": ["*", 0.55, O],
-    "circle-stroke-color": MAP.signal,
-    "circle-stroke-width": 1.5,
-    "circle-stroke-opacity": O,
+    "circle-opacity": ["*", 0.85, O],
+    "circle-stroke-color": MAP.rim,
+    "circle-stroke-width": 1,
+    "circle-stroke-opacity": ["*", 0.9, O],
     "circle-pitch-alignment": "map",
   };
   let catalog = { type: "FeatureCollection", features: [] }; // kept if set before the source exists
@@ -426,7 +422,7 @@ function foldAttribution(gl) {
 
 // Phones pinch to zoom and pan with two fingers, so one finger scrolls the page past the
 // map; they get no controls and no 3D terrain (the hillshade carries the relief). Larger
-// screens get zoom buttons and a compass at the top left, and terrain.
+// screens get zoom buttons and a compass at the top right (the key has the top left), and terrain.
 let navigation = null;
 function fitToScreen(gl) {
   navigation ??= new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true });
@@ -436,7 +432,7 @@ function fitToScreen(gl) {
     gl.setTerrain(null);
   } else {
     gl.cooperativeGestures.disable();
-    if (!gl.hasControl(navigation)) gl.addControl(navigation, "top-left");
+    if (!gl.hasControl(navigation)) gl.addControl(navigation, "top-right");
     gl.setTerrain(TERRAIN);
   }
 }

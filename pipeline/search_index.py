@@ -1,10 +1,15 @@
-"""Address search entries, sharded by the first two characters of the street name.
+"""Address search entries, sharded by a 2- to 4-character prefix of the street string.
 
-Adapted from ~/projects/la-city-map/pipeline/search_index.py; shard_of is unchanged.
-Exact duplicates (same label, same block or no block and within DEDUPE_M) are dropped. The site
-derives a shard from a typed query the same way: strip a leading house number, then an
-optional single-letter direction, and take the next two characters.
+Adapted from ~/projects/la-city-map/pipeline/search_index.py; the normalization is unchanged.
+The street string (street_key) is the address with its leading house number, then an
+optional single-letter direction, removed, lower-cased, letters and digits only. A shard
+starts as the first two characters of it. A shard whose encoded file is over
+SHARD_MAX_BYTES splits by the next character, all or nothing, down to MAX_KEY characters;
+an address whose street string is no longer than the shard key stays in that shard. The
+site picks the longest listed key that is a prefix of the typed street string.
+Exact duplicates (same label, same block or no block and within DEDUPE_M) are dropped.
 """
+import json
 import math
 import re
 from collections import defaultdict
@@ -14,15 +19,24 @@ from blocks import flags_of
 DIRECTIONS = {"n", "s", "e", "w"}
 
 
-def shard_of(addr):
-    """'1234 1/2 N Figueroa St #5' -> 'fi'; '12 W 5th St' -> '5t'. None when no street is left."""
+SHARD_MAX_BYTES = 400_000
+MIN_KEY, MAX_KEY = 2, 4
+
+
+def street_key(addr):
+    """'1234 1/2 N Figueroa St #5' -> 'figueroast'; '12 W 5th St' -> '5thst'. None when no
+    street is left."""
     words = addr.split("#", 1)[0].lower().split()
     while words and re.fullmatch(r"[0-9/]+", words[0]):  # house number and fraction
         words.pop(0)
     if len(words) > 1 and words[0] in DIRECTIONS:
         words.pop(0)
-    chars = re.sub(r"[^a-z0-9]", "", "".join(words))
-    return chars[:2] or None
+    return re.sub(r"[^a-z0-9]", "", "".join(words)) or None
+
+
+def encode(rows):
+    """A shard file's text, as build.write_json_dir writes it."""
+    return json.dumps(rows, ensure_ascii=False, separators=(",", ":"))
 
 
 DEDUPE_M = 100  # unblocked entries with the same label this close are one place
@@ -52,10 +66,12 @@ def _near(a, b):
 
 def dedupe(entries):
     """Drop exact duplicates: the same label on the same block, or, with no block on either,
-    within DEDUPE_M of each other. The one with a year built is kept (then the lowest id)."""
+    within DEDUPE_M of each other. The one with a year built is kept (then the lowest id).
+    entries are tuples whose second member is the row; the survivors are returned whole."""
     groups = defaultdict(list)
-    for sort_key, e in entries:
-        groups[(e[0], _field(e, 3))].append((sort_key, e))
+    for item in entries:
+        e = item[1]
+        groups[(e[0], _field(e, 3))].append(item)
     out = []
     for (_, blk), group in groups.items():
         group.sort(key=lambda se: (_field(se[1], 5) is None, _field(se[1], 4)))
@@ -81,13 +97,34 @@ class Shards:
         p, x = feat["properties"], feat["x"]
         if not x.get("pri") or "addr" not in p:
             return
-        key = shard_of(p["addr"])
-        if key:
+        street = street_key(p["addr"])
+        if street:
             e = entry(feat)
-            self.out[key].append(((x.get("st", "").lower(), x.get("hn") or 0, e[0]), e))
+            self.out[street[:MIN_KEY]].append(
+                ((x.get("st", "").lower(), x.get("hn") or 0, e[0]), e, street))
 
     def shards(self):
+        """{key: rows} for every shard, split as the module docstring says."""
         out = {}
-        for key, entries in self.out.items():
-            out[key] = [e for _, e in sorted(dedupe(entries), key=lambda se: se[0])]
+        for key, items in self.out.items():
+            split(key, sorted(dedupe(items), key=lambda it: it[0]), out)
         return out
+
+
+def split(key, items, out):
+    """Add key's shard to out, or, when it is too big and key is shorter than MAX_KEY, the
+    shards one character deeper (items: sorted (sort_key, row, street) triples)."""
+    rows = [it[1] for it in items]
+    if len(key) >= MAX_KEY or len(encode(rows).encode()) <= SHARD_MAX_BYTES:
+        out[key] = rows
+        return
+    stay, deeper = [], defaultdict(list)
+    for it in items:
+        if len(it[2]) <= len(key):  # the street string is the key itself
+            stay.append(it[1])
+        else:
+            deeper[it[2][:len(key) + 1]].append(it)
+    if stay:
+        out[key] = stay
+    for k, group in deeper.items():
+        split(k, group, out)

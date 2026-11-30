@@ -34,7 +34,6 @@ class Meta:
         self.eras = [_Zones() for _ in config.ERAS]
         self.unknown = 0
         self.matched = 0
-        self.pre1972 = self.pre1972_liq = 0
         self.cities = defaultdict(_Zones)
         self.retro = {"buildings": 0, "ss": 0, "ndc": 0}
         self.after_outline = 0
@@ -49,20 +48,29 @@ class Meta:
             self.eras[era].add(p)
         if "pid" in x:
             self.matched += 1
-        if era in PRE1972_ERAS:
-            self.pre1972 += 1
-            self.pre1972_liq += bool(p.get("liq"))
         if (p.get("yb") or 0) > config.OUTLINE_YEAR:
             self.after_outline += 1
-        if x.get("city"):
-            self.cities[x["city"]].add(p)
+        if x.get("juris"):
+            self.cities[x["juris"]].add(p)
         rt = p.get("rt", 0)
         if rt and x.get("pri"):  # counted once per parcel
             self.retro["buildings"] += 1
             self.retro["ss"] += bool(rt & 1)
             self.retro["ndc"] += bool(rt & 2)
 
-    def result(self, join_summary, quakes_path):
+    def headline(self):
+        """Footprints with a year built, split by PRE1972_ERAS, and the share of each side in
+        a liquefaction zone."""
+        liq = ZONES.index("liq")
+        dated, dated_liq = sum(e.n for e in self.eras), sum(e.z[liq] for e in self.eras)
+        pre = [e for i, e in enumerate(self.eras) if i in PRE1972_ERAS]
+        pre1972, pre_liq = sum(e.n for e in pre), sum(e.z[liq] for e in pre)
+        post, post_liq = dated - pre1972, dated_liq - pre_liq
+        return {"pre1972": pre1972, "pre1972Liq": pre_liq, "share": _share(pre_liq, pre1972),
+                "dated": dated, "pre1972Share": _share(pre1972, dated),
+                "post1972": post, "post1972Liq": post_liq, "postShare": _share(post_liq, post)}
+
+    def result(self, join_summary, quakes_path, retrofits_meta_path):
         n = self.all.n
         meta = {"built": config.today(),
                 "buildings": n, "matched": self.matched,
@@ -71,15 +79,29 @@ class Meta:
                 "byEra": [e.n for e in self.eras], "eraUnknown": self.unknown,
                 "zones": dict(zip(ZONES, self.all.z)),
                 "eraZones": [{"era": i, **e.as_dict()} for i, e in enumerate(self.eras)],
-                "headline": {"pre1972": self.pre1972, "pre1972Liq": self.pre1972_liq,
-                             "share": round(self.pre1972_liq / max(self.pre1972, 1), 4)},
+                "headline": self.headline(),
                 "byCity": [{"city": c, **z.as_dict(), "pre1972": z.pre1972}
                            for c, z in sorted(self.cities.items(), key=lambda kv: (-kv[1].n, kv[0]))],
                 "retro": {"permits": join_summary.get("retroPermits", 0), **self.retro}}
+        program = retro_program(retrofits_meta_path)
+        if program:
+            meta["retroProgram"] = program
         quakes = quake_summary(quakes_path)
         if quakes:
             meta["quakes"] = quakes
         return meta
+
+
+def _share(part, whole):
+    return round(part / max(whole, 1), 4)
+
+
+def retro_program(path):
+    """The City of Los Angeles program-list counts fetch_retrofits.py stored under "program"
+    in data/raw/retrofits.meta.json, or None."""
+    if not path.exists():
+        return None
+    return json.loads(path.read_text()).get("program")
 
 
 def quake_summary(path):

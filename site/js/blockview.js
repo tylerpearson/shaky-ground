@@ -1,24 +1,24 @@
-// The block panel's drawing (docs/design.md section 8): the street strip (the row as it
-// stands, with its ground lanes), the years strip (the same buildings on a year-built axis
-// with the code milestones as rules) and the receipts (the selected building, then the
-// oldest and the newest). A pure view: it knows the block and the milestones, and reports
+// The block panel's drawing (docs/design.md section 8): the receipts (the selected building,
+// then the oldest and the newest), the street strip "By address" (the row as it stands, with
+// its ground lanes) and the years strip "By year built" (the same buildings on a year-built
+// axis with the code milestones as rules). A pure view: it knows the block and the milestones, and reports
 // what the reader points at through callbacks; block.js decides what that means for the
 // map and the store.
 import { h, s } from "./dom.js";
 import { ERAS, ZONES, UNKNOWN_LABEL, eraColor, eraOf } from "./era.js";
 import { builtWords, feet, footprints, zoneWords, retrofitWords } from "./format.js";
 import { buildingTip, createTip } from "./tip.js";
-import { groundWords, renderReceipt } from "./card.js";
+import { groundWords, placeName, renderReceipt } from "./card.js";
 
 const FIRST_YEAR = 1880; // the years axis is the same for every block, so the rules never move
 const LAST_YEAR = new Date().getFullYear();
 const SPAN = LAST_YEAR - FIRST_YEAR + 1;
 const DECADES = [1900, 1950, 2000];
-const PLOT = 120; // px: the tallest bar and the milestone rules
 const MIN_SCALE_M = 12; // the height scale never tops out below 12 m
 const NO_HEIGHT_M = 3; // a building with no height is drawn this tall, in outline
 const YEAR_STACK = 96; // px: the tallest year bar
-const YEAR_UNIT = 12; // px per building, at most
+const YEAR_UNIT = 16; // px per building, at most
+const YEAR_MIN = 6; // px: the shortest year bar
 const LANES = ZONES.filter((zone) => zone.key !== "ne"); // liquefaction, landslide, fault zone
 const NOEVAL = ZONES.find((zone) => zone.key === "ne").bit;
 const RETROFITS_HREF = "method.html#retrofits";
@@ -27,13 +27,13 @@ const houseNumber = (addr) => parseInt(addr ?? "", 10);
 const at = (year) => (Math.min(Math.max(year, FIRST_YEAR), LAST_YEAR + 1) - FIRST_YEAR) / SPAN;
 const pct = (share) => `${(share * 100).toFixed(3)}%`;
 
-// "Lockhaven Ave, 4801–4899, Los Angeles"
+// "W 7th St, 1201–1281, Los Angeles 90731"
 export function blockTitle(block) {
   const numbers = block.buildings.map((b) => houseNumber(b.addr)).filter(Number.isFinite);
   const lo = Math.min(...numbers);
   const hi = Math.max(...numbers);
   const range = numbers.length ? (lo === hi ? String(lo) : `${lo}–${hi}`) : null;
-  return [block.street, range, block.city].filter(Boolean).join(", ");
+  return placeName({ addr: [block.street, range].filter(Boolean).join(", "), city: block.city, blk: block.key });
 }
 
 // What a screen reader hears for one bar.
@@ -49,6 +49,11 @@ function extremes(buildings) {
   const newest = dated.reduce((a, b) => (b.yb > a.yb ? b : a));
   return oldest.yb === newest.yb ? [["Oldest and newest", oldest]] : [["Oldest", oldest], ["Newest", newest]];
 }
+
+// A strip under its title; `aside` sits at the end of the title line.
+const titled = (title, strip, aside = null) => h("section", { class: "strip-group" },
+  h("div", { class: "strip-head" }, h("h3", { class: "strip-title" }, title), aside),
+  strip);
 
 // The map's building tooltip, with the retrofit permit the panel also marks.
 function barTip(b) {
@@ -105,16 +110,17 @@ export function renderBlockPanel(block, { milestones, onClose, onPick, onLight }
   const street = streetStrip(buildings, { point, leave, follow, onPick });
   const years = yearsStrip(buildings, milestones, { point, leave, follow });
   const receipts = receiptList(buildings, { point, leave, onPick });
-  const hasPermit = buildings.some((b) => b.rt);
+  const legend = buildings.some((b) => b.rt) ? h("a", { class: "panel-legend", href: RETROFITS_HREF },
+    h("i", { class: "diamond", "aria-hidden": "true" }), "Retrofit permit") : null;
 
+  // The receipts come first: on the phone they stack above the strips, so the tapped
+  // building's answer is the first thing under the title; block.css places them beside.
   root.append(
-    h("header", { class: "panel-head" },
-      h("div", { class: "panel-heading" },
-        heading,
-        hasPermit && h("a", { class: "panel-legend", href: RETROFITS_HREF },
-          h("i", { class: "diamond", "aria-hidden": "true" }), "Retrofit permit")),
-      closeButton(onClose)),
-    h("div", { class: "panel-body" }, street.node, years.node, receipts.node),
+    h("header", { class: "panel-head" }, heading, closeButton(onClose)),
+    h("div", { class: "panel-body" },
+      receipts.node,
+      titled("By address", street.node, legend),
+      titled("By year built", years.node)),
     tipEl);
 
   // Lights bars for these ids (the reader's pointer here or on the map).
@@ -146,29 +152,32 @@ export function closeButton(onClose) {
 
 // ---------- receipts ----------
 // "Selected" (present only while a building is), then "Oldest" and "Newest", whose address
-// buttons pick their building and say when it is the selected one.
+// buttons pick their building. The selected building is printed once: when it is also the
+// oldest or the newest, its receipt carries both labels ("Selected · Oldest").
 function receiptList(buildings, { point, leave, onPick }) {
-  const pressers = [];
-  const ranked = extremes(buildings).map(([label, b]) => {
-    const button = h("button", {
-      type: "button", class: "receipt-addr", "aria-pressed": "false",
+  const ranked = extremes(buildings);
+  const node = h("div", { class: "receipts" });
+
+  const pickable = (label, b) => renderReceipt(b, {
+    label,
+    addressAs: h("button", {
+      type: "button", class: "receipt-addr",
       onclick: () => onPick(b), onpointerenter: point([b.id], () => barTip(b)), onpointerleave: leave,
-    }, b.addr);
-    pressers.push([button, b.id]);
-    return renderReceipt(b, { label, addressAs: button });
+    }, b.addr),
   });
-  const node = h("div", { class: "receipts" }, ranked);
-  let selected = null;
 
   return {
     node,
     select(building) {
-      const next = building && renderReceipt(building, { label: "Selected", records: true });
-      if (selected && next) selected.replaceWith(next);
-      else if (next) node.prepend(next);
-      else selected?.remove();
-      selected = next;
-      for (const [button, id] of pressers) button.setAttribute("aria-pressed", String(id === building?.id));
+      const hadFocus = node.contains(document.activeElement);
+      const also = ranked.filter(([, b]) => b === building).map(([label]) => label);
+      const selected = building && renderReceipt(building, { label: ["Selected", ...also].join(" · "), records: true });
+      selected?.setAttribute("tabindex", "-1");
+      selected?.setAttribute("data-selected", "");
+      node.replaceChildren(...[selected, ...ranked.filter(([, b]) => b !== building).map(([label, b]) => pickable(label, b))]
+        .filter(Boolean));
+      // A picked receipt's button is gone now; focus moves to the receipt that replaced it.
+      if (hadFocus && !node.contains(document.activeElement)) (selected ?? node.firstElementChild)?.focus({ preventScroll: true });
     },
   };
 }
@@ -177,7 +186,7 @@ function receiptList(buildings, { point, leave, onPick }) {
 
 function streetStrip(buildings, { point, leave, follow, onPick }) {
   const scale = Math.max(MIN_SCALE_M, ...buildings.map((b) => b.h ?? 0));
-  const barPx = (b) => Math.max(3, ((b.h ?? NO_HEIGHT_M) / scale) * PLOT);
+  const barShare = (b) => (b.h ?? NO_HEIGHT_M) / scale; // of the plot height, block.css
   const tallest = buildings.reduce((top, b) => (b.h && (!top || b.h > top.h) ? b : top), null);
   const last = buildings.length - 1;
 
@@ -191,7 +200,7 @@ function streetStrip(buildings, { point, leave, follow, onPick }) {
     return h("button", {
       type: "button", class: "slot", tabindex: i === 0 ? "0" : "-1", "aria-pressed": "false",
       "aria-label": spoken(b), "data-id": b.id, "data-nh": b.h ? null : "",
-      style: `--bar:${barPx(b).toFixed(1)}px;--c:${eraColor(b.era)}`,
+      style: `--bar:${barShare(b).toFixed(4)};--c:${eraColor(b.era)}`,
       onclick: () => onPick(b),
       onpointerenter: point([b.id], () => barTip(b)), onpointermove: follow, onpointerleave: leave,
       onfocus: point([b.id], () => barTip(b)), onblur: leave,
@@ -257,6 +266,7 @@ function yearsStrip(buildings, milestones, { point, leave, follow }) {
   }
   const largest = Math.max(...[...byYear.values()].map((list) => list.length));
   const unit = Math.min(YEAR_UNIT, YEAR_STACK / largest);
+  const stack = (n) => Math.max(YEAR_MIN, n * unit);
   const bars = []; // [element, ids]
 
   const yearTip = (label, list) => () => h("div", {},
@@ -268,7 +278,7 @@ function yearsStrip(buildings, milestones, { point, leave, follow }) {
       ...attrs, "aria-hidden": "true",
       onpointerenter: point(ids, yearTip(label, list)), onpointermove: follow, onpointerleave: leave,
     });
-    el.style.setProperty("--y", `${(list.length * unit).toFixed(1)}px`);
+    el.style.setProperty("--y", `${stack(list.length).toFixed(1)}px`);
     bars.push([el, ids]);
     return el;
   };
@@ -297,9 +307,9 @@ function yearsStrip(buildings, milestones, { point, leave, follow }) {
       h("div", { class: "roof" }, rules, yearBars),
       h("div", { class: "era-band", "aria-hidden": "true" }, eraBand),
       h("div", { class: "decades", "aria-hidden": "true" }, decades)),
-    h("div", { class: "years-none" },
-      h("div", { class: "roof" }, undated && bar(undated, UNKNOWN_LABEL, { class: "ybar none" })),
-      undated && h("span", { class: "axis", "aria-hidden": "true" }, UNKNOWN_LABEL)));
+    undated && h("div", { class: "years-none" },
+      h("div", { class: "roof" }, bar(undated, UNKNOWN_LABEL, { class: "ybar none" })),
+      h("span", { class: "axis", "aria-hidden": "true" }, UNKNOWN_LABEL)));
 
   return {
     node,

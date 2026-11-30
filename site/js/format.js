@@ -30,6 +30,15 @@ export function compactCount(n) {
 // A share as a whole percent: 0.3686 -> "37%".
 export const percent = (share) => `${Math.round(share * 100)}%`;
 
+// n of `of` as a whole percent, without rounding a few footprints away: "<1%", ">99%".
+export function share(n, of) {
+  if (!of || !n) return "0%";
+  const p = n / of;
+  if (p < 0.005) return "<1%";
+  if (p > 0.995 && n < of) return ">99%";
+  return `${Math.round(p * 100)}%`;
+}
+
 // Meters to whole feet: 10.4 -> "34 ft". null when there is no height.
 export const feet = (meters) => (meters ? `${integer.format(Math.round(meters * FEET_PER_METER))} ft` : null);
 
@@ -53,6 +62,15 @@ export function zoneWords(flags) {
   return words.length ? words : ["Not in a mapped zone"];
 }
 
+// The zones of a group of footprints by share, from its counts ({liq, sl, ap, ne}) and its
+// size n: ["71% in a liquefaction zone", "4% not evaluated"]. Zones with no footprint are
+// left out; a group in none says "Not in a mapped zone", as zoneWords does.
+export function zoneShareWords(counts, n) {
+  const words = ZONES.filter((zone) => counts[zone.key] > 0).map((zone) =>
+    `${share(counts[zone.key], n)} ${ZONE_NAMES[zone.key] ? `in a ${ZONE_NAMES[zone.key].toLowerCase()}` : "not evaluated"}`);
+  return words.length ? words : ["Not in a mapped zone"];
+}
+
 // The same words as zoneWords, each with the Method section that defines it:
 // [{ text, href }]. Receipts and cards render these as links; tooltips use zoneWords.
 export const zoneTerms = (flags) =>
@@ -70,3 +88,13 @@ export function retrofitTerm(rt, ry = null) {
 
 // "1934–1971" for an era id, "No year" for none.
 export const eraWords = (era) => ERAS[era]?.label ?? UNKNOWN_LABEL;
+
+// The footprints of an era, said after a count: "built before 1934", "built 1934–1971",
+// "built 2016 or later"; "with no year on record" for none.
+export function builtPhrase(era) {
+  const e = ERAS[era];
+  if (!e) return "with no year on record";
+  if (e.id === 0) return `built before ${ERAS[1].from}`;
+  if (e.id === ERAS.length - 1) return `built ${e.from} or later`;
+  return `built ${e.label}`;
+}

@@ -18,7 +18,9 @@ export function initBlock(context) {
   ctx = context;
   const { state, bus } = ctx;
   state.subscribe((s, prev) => {
-    if (changed(s, prev, "building")) open?.view?.select(s.building);
+    if (!changed(s, prev, "building")) return;
+    open?.view?.select(s.building);
+    ringSelected();
   });
   // The reverse of a bar lighting the map: the building under the map pointer lights its bar.
   bus.on("hover-building", (building) => open?.view?.light(building ? [building.id] : []));
@@ -31,6 +33,10 @@ export function selectedBuilding() {
   const id = ctx?.state.get().building;
   return open?.buildings.find((b) => b.id === id) ?? null;
 }
+
+// The map rings the selected building's roof: called when the selection changes, and when
+// the record behind an unchanged selection does.
+const ringSelected = () => ctx.map.select(selectedBuilding());
 
 // Opens the panel for a block; `focus` is a building id on it. Resolves false, and changes
 // nothing, when no block has that key.
@@ -50,12 +56,13 @@ export async function openBlock(key, { focus = null } = {}) {
     milestones: data.milestones,
     onClose: close,
     onPick: (b) => state.set({ building: b.id }),
-    onLight: (ids) => map.highlight(ids),
+    onLight: (ids) => map.highlight(block.buildings.filter((b) => ids.includes(b.id))),
   });
   show("block", view.node, view.title);
   open = { key, view, buildings: block.buildings };
   view.select(focus);
   state.set({ block: key, building: focus });
+  ringSelected();
   map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]));
   view.focus();
   return true;
@@ -73,6 +80,7 @@ export function openBuilding(building) {
   };
   draw(withTileFacts(building), { focus: true });
   state.set({ block: null, building: building.id });
+  ringSelected();
   if (building.lon != null) map.reveal([[building.lon, building.lat, building.h ?? 0]]);
 
   // A search record carries no height; the tiles do, once the camera has arrived.
@@ -81,6 +89,7 @@ export function openBuilding(building) {
       const found = withTileFacts(building);
       if (mine !== ticket || found.h == null) return;
       draw(found, { focus: ctx.drawer.el.contains(document.activeElement) });
+      ringSelected();
     });
   }
 }

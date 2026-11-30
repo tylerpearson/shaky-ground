@@ -9,6 +9,8 @@ back as EPSG:4326 GeoJSON at 6 decimals. Features are not cut at the bbox edge.
   ap.geojson      CGS Alquist-Priolo Earthquake Fault Zones
   quads.geojson   CGS IW_Regulatory 7.5' quads (CELL_NAME, USGSCode, ZoneType)
   faults.geojson  USGS Quaternary Fault and Fold Database traces (onshore + CA offshore)
+  county.geojson  U.S. Census Bureau TIGERweb county 06037 (Los Angeles County), mainland and
+                  islands; the boundary runs about three miles offshore
 
 IW_Regulatory lists only quads that have a regulatory map. ZoneType says which kind, as the
 quad's popup links show: "ap" links Fault Evaluation Reports only (Alquist-Priolo map),
@@ -18,7 +20,7 @@ A quad absent from the layer has no regulatory map at all.
 The Qfaults zip is a shapefile set read here with a minimal stdlib .shp/.dbf reader
 (polyline records only). Licence and attribution strings go to sources.json.
 
-Usage: python3 -I pipeline/fetch_zones.py [--only=liq,slide,ap,quads,faults]
+Usage: python3 -I pipeline/fetch_zones.py [--only=liq,slide,ap,quads,faults,county]
 """
 import json
 import re
@@ -59,6 +61,9 @@ QFAULT_SETS = (
 QFAULTS_ATTRIBUTION = ("U.S. Geological Survey and California Geological Survey, Quaternary fault "
                        "and fold database for the United States")
 QFAULTS_LICENSE = "Public domain (U.S. Government work)"
+
+COUNTY_URL = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/State_County/MapServer/1"
+COUNTY_GEOID = "06037"
 
 
 # ---------- HTTP ----------
@@ -245,15 +250,33 @@ def fetch_faults():
             "modified": "%04d-%02d-%02d" % stamp[:3], "count": n}
 
 
+# ---------- U.S. Census TIGERweb county outline ----------
+
+def fetch_county():
+    """The county polygon (GEOID 06037) as returned, one MultiPolygon or Polygon Feature."""
+    data = get_json(f"{COUNTY_URL}/query", {
+        "where": f"GEOID='{COUNTY_GEOID}'", "outFields": "GEOID,NAME", "outSR": 4326,
+        "geometryPrecision": 5, "f": "geojson"})
+    feats = data.get("features") or []
+    if (len(feats) != 1 or feats[0]["properties"].get("GEOID") != COUNTY_GEOID
+            or feats[0]["geometry"]["type"] not in ("Polygon", "MultiPolygon")):
+        raise RuntimeError(f"{COUNTY_URL}: expected one polygon feature for GEOID {COUNTY_GEOID}")
+    n = write_collection(OUT / "county.geojson", feats)
+    return {"title": f"TIGERweb Counties: {feats[0]['properties'].get('NAME')}", "url": COUNTY_URL,
+            "attribution": "U.S. Census Bureau, TIGERweb",
+            "license": "Public domain (U.S. Government work)", "count": n}
+
+
 # ---------- main ----------
 
 def main(only=None):
     OUT.mkdir(parents=True, exist_ok=True)
     src_path = OUT / "sources.json"
     sources = json.loads(src_path.read_text()) if src_path.exists() else {}
-    for name in only or [*LAYERS, "faults"]:
+    special = {"faults": fetch_faults, "county": fetch_county}
+    for name in only or [*LAYERS, *special]:
         t = time.time()
-        sources[name] = fetch_faults() if name == "faults" else fetch_cgs(name)
+        sources[name] = special[name]() if name in special else fetch_cgs(name)
         sources[name]["fetched"] = config.today()
         print(f"{name}: {sources[name]['count']:,} features ({time.time() - t:.0f}s)", flush=True)
         src_path.write_text(json.dumps(sources, indent=1) + "\n")

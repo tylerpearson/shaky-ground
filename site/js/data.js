@@ -29,7 +29,7 @@ const record = (fields) => ({
   lon: null, lat: null, ...fields,
 });
 
-// From a `buildings` vector tile feature; lngLat is where the pointer hit it.
+// From a `buildings` vector tile feature; lngLat is the middle of its footprint.
 export function fromTile(feature, lngLat) {
   const p = feature.properties;
   const flags = ZONES.reduce((bits, zone) => (p[zone.key] ? bits | zone.bit : bits), 0);
@@ -55,15 +55,35 @@ export function fromSearch([label, lon, lat, blk = null, id = null, yb = null, f
 }
 
 // ---------- search shards ----------
-// The shard for an address or typed query, as the pipeline assigns it: drop the house number
-// (and fraction), then a single-letter direction when more follows, and take the next two
-// letters or digits.
+// The street string of an address or typed query, as the pipeline shards it: drop the house
+// number (and fraction), then a single-letter direction when more follows, and keep the
+// letters and digits of the rest. Its shard is the longest listed key (2 to 4 characters)
+// that is a prefix of it (docs/architecture.md, Search).
 const DIRECTIONS = new Set(["n", "s", "e", "w"]);
-export function searchShard(text) {
+const SHARD_KEY = { min: 2, max: 4 };
+export function streetKey(text) {
   const words = text.split("#")[0].toLowerCase().split(/\s+/).filter(Boolean);
   while (words.length && /^[0-9/]+$/.test(words[0])) words.shift();
   if (words.length > 1 && DIRECTIONS.has(words[0])) words.shift();
-  return words.join("").replace(/[^a-z0-9]/g, "").slice(0, 2) || null;
+  return words.join("").replace(/[^a-z0-9]/g, "");
+}
+
+const pending = Symbol("pending");
+
+// The shard for a street string: the listed key, or `pending` when no listed key is a prefix
+// of it yet but longer listed keys start with it (another letter will name one), or null.
+function shardOf(street, keys, starts) {
+  for (let n = Math.min(SHARD_KEY.max, street.length); n >= SHARD_KEY.min; n--) {
+    if (keys.has(street.slice(0, n))) return street.slice(0, n);
+  }
+  return starts.has(street) ? pending : null;
+}
+
+// Every proper prefix of a listed key, the empty string included (a house number alone).
+function prefixesOf(keys) {
+  const starts = new Set();
+  for (const key of keys) for (let n = 0; n < key.length; n++) starts.add(key.slice(0, n));
+  return starts;
 }
 
 // The ZIP a block key ends in: "n-spring-st-200-even-90012" -> "90012".
@@ -75,6 +95,7 @@ const contentDir = "content"; // hand-built, cited content
 // Where the map's tile archives live. The map can start on these before any JSON arrives.
 export const TILES = {
   buildingsDir: `${dataDir}/buildings`, cellsUrl: `${dataDir}/cells.pmtiles`, zonesUrl: `${dataDir}/zones.pmtiles`,
+  outsideUrl: `${dataDir}/outside.json`, shakingUrl: `${dataDir}/shakemap-northridge.json`,
 };
 
 export async function loadData() {
@@ -84,6 +105,7 @@ export async function loadData() {
     getJSON(`${contentDir}/milestones.json`),
   ]);
   const shards = new Set(searchIndex.shards);
+  const shardStarts = prefixesOf(shards);
 
   const zipBlocks = cached((zip) => getJSON(`${dataDir}/blocks/${zip}.json`));
   const shardRecords = cached((shard) => getJSON(`${dataDir}/search/${shard}.json`).then((rows) => rows.map(fromSearch)));
@@ -106,10 +128,12 @@ export async function loadData() {
       return { ...block, buildings: b.map((row) => fromBlockRow(row, block)) };
     },
 
-    // Every address record in the shard `text` falls in, or [] when no shard does.
+    // Every address record in the shard `text` falls in; [] when no shard holds it; null when
+    // the text is too short to name its shard yet.
     searchEntries(text) {
-      const shard = searchShard(text);
-      return shard && shards.has(shard) ? shardRecords(shard) : Promise.resolve([]);
+      const shard = shardOf(streetKey(text), shards, shardStarts);
+      if (shard === pending) return Promise.resolve(null);
+      return shard ? shardRecords(shard) : Promise.resolve([]);
     },
   };
 }

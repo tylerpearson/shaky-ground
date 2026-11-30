@@ -18,15 +18,14 @@ import json
 import math
 import statistics
 import sys
-import time
 import urllib.parse
-import urllib.request
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import config  # noqa: E402
+from download import download  # noqa: E402
 from geo import in_bbox  # noqa: E402
 
 RAW = config.RAW / "quakes"
@@ -49,30 +48,6 @@ UTC = timezone.utc
 
 
 # ---------- downloads ----------
-
-def download(url, dest, refresh=False, offline=False):
-    """Fetch url to dest (atomic rename); reuse an existing file unless refresh. Offline, a
-    missing file is None."""
-    if dest.exists() and not refresh:
-        return dest
-    if offline:
-        return None
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
-    req = urllib.request.Request(url, headers={"User-Agent": "shaky-ground-pipeline/1.0"})
-    for attempt in range(4):
-        try:
-            with urllib.request.urlopen(req, timeout=300) as resp, open(tmp, "wb") as f:
-                while chunk := resp.read(1 << 20):
-                    f.write(chunk)
-            tmp.replace(dest)
-            return dest
-        except OSError as e:
-            if attempt == 3:
-                raise
-            print(f"  retry {url}: {e}", file=sys.stderr)
-            time.sleep(5 * (attempt + 1))
-
 
 def comcat_year(year, refresh=False, offline=False):
     """ComCat CSV for one UTC calendar year inside QUAKE_BBOX at QUAKE_MIN_MAG and above."""

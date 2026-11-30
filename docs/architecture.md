@@ -21,14 +21,18 @@ of meters to cancellation on building-sized rings).
 | Script | Reads | Writes |
 |---|---|---|
 | `fetch_buildings.py` (done, running) | County Building Outlines 2020 FeatureServer, `CODE='Building'` | `data/raw/buildings.sqlite`: `b(oid INTEGER PK, data BLOB)`, zlib JSON `{"g": geometry, "h": HEIGHT, "e": ELEV, "a": AREA}` |
-| `fetch_zones.py` | CGS liquefaction, landslide, Alquist-Priolo FeatureServers; CGS `IW_Regulatory` quads; USGS Qfaults | `data/raw/zones/{liq,slide,ap,quads,faults}.geojson` (EPSG:4326, features whose bbox meets `COUNTY_BBOX`, not cut), `data/raw/zones/sources.json` |
-| `fetch_retrofits.py` | LADBS permits `pi9x-tg5x`, `dyxf-7hc4`, `e67z-kt2n` | `data/raw/retrofits.json`: `{apn: [{"y": issueYear, "k": "ss"|"ndc", "p": permitNbr, "s": statusDesc}]}` (apn = 10-digit AIN; a permit matching both kinds appears once per kind; includes pre-2015 voluntary Div. 93/95 retrofits, filter on `y` for the mandatory era). `data/raw/retrofits.meta.json`: inclusion rules, counts by kind/year/status, ordinance citations (Ord. 183893 covers both programs; 183894 is unrelated), City lookup URLs |
+| `fetch_zones.py` | CGS liquefaction, landslide, Alquist-Priolo FeatureServers; CGS `IW_Regulatory` quads; USGS Qfaults; U.S. Census TIGERweb `State_County/MapServer/1` (county `GEOID='06037'`) | `data/raw/zones/{liq,slide,ap,quads,faults}.geojson` (EPSG:4326, features whose bbox meets `COUNTY_BBOX`, not cut), `data/raw/zones/county.geojson` (the county outline as returned: one MultiPolygon, mainland plus Santa Catalina and San Clemente, 5 decimals), `data/raw/zones/sources.json` |
+| `fetch_retrofits.py` | LADBS permits `pi9x-tg5x`, `dyxf-7hc4`, `e67z-kt2n` | `data/raw/retrofits.json`: `{apn: [{"y": issueYear, "k": "ss"|"ndc", "p": permitNbr, "s": statusDesc}]}` (apn = 10-digit AIN; a permit matching both kinds appears once per kind; includes pre-2015 voluntary Div. 93/95 retrofits, filter on `y` for the mandatory era). `data/raw/retrofits.meta.json`: inclusion rules, counts by kind/year/status, ordinance citations (Ord. 183893 covers both programs; 183894 is unrelated), City lookup URLs, and `program`: counts from the City's own program lists (below) |
+| `shakemap.py` (`--refresh` re-downloads) | USGS ShakeMap Atlas MMI contours for Northridge (`ci3144585`), cached at `data/raw/shakemap/cont_mmi.json` | `site/data/shakemap-northridge.json` (below); fails if the download's shape differs or the output is over 30 KB |
 | `quakes.py` (`--offline`: cached downloads only) | SCEDC Hauksson–Yang–Shearer relocated catalog where it covers, USGS ComCat otherwise | `site/data/quakes.json` |
-| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,slide,ap,noeval,faults}.ndjson` (simplified); `load_zone_index()` for `join.py` |
+| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,slide,ap,noeval,faults}.ndjson` (simplified); `site/data/outside.json` (below); `load_zone_index()` for `join.py` |
 | `join.py` (+`stores.py`, `roll.py`) | buildings store, parcel store, zones, retrofits | `data/build/buildings.ndjson`, `data/build/join.json` (counts, match kinds, timings) |
-| `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner or `join.retroParcels` ≠ `meta.retro.buildings` |
+| `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json`, `data/raw/retrofits.meta.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner, `join.retroParcels` ≠ `meta.retro.buildings`, or the `byCity` `n` sum plus `join.noJurisdiction` ≠ `meta.buildings` |
 | `spike.py` | every source | stdout: row counts, fields, HEIGHT unit check, one joined Eagle Rock building |
 | `tiles.sh` (+`split_tiles.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles` |
+
+Cached downloads (`quakes.py`, `shakemap.py`) go through `download.py`
+(`download(url, dest, refresh, offline)`: atomic, cached, one generic User-Agent).
 
 ### Zones (`fetch_zones.py`, `zones.py`)
 - `IW_Regulatory` lists only quads with a regulatory map. `ZoneType`: `ll` = Seismic Hazard
@@ -50,14 +54,21 @@ of meters to cancellation on building-sized rings).
   (unsimplified) polygons.
 - License: CGS layers are "All rights reserved" with permission to publish in modified form
   citing "Modified from California Geological Survey, …" (exact strings in `sources.json`);
-  not CC-BY. Qfaults is USGS public domain.
+  not CC-BY. Qfaults is USGS public domain. The TIGERweb county outline is U.S. Census Bureau
+  public domain (`sources.json` `county`).
+- `site/data/outside.json`: everything outside the county, for the map's mask. One GeoJSON
+  Feature, geometry Polygon: ring 0 is the world box
+  `[[-180,-85],[180,-85],[180,85],[-180,85],[-180,-85]]` (counterclockwise), every further
+  ring is one ring of `county.geojson` (mainland and the two islands; TIGERweb runs about
+  three miles offshore), wound clockwise, 5 decimals. `zones.py` writes it on every run; the
+  zone layers and `zones.pmtiles` do not depend on it.
 
 ### Parcel store (read-only)
 `~/projects/la-city-map/data/raw/county.sqlite` (`config.PARCEL_STORE`): tables
 `roll(ain, oid, data)` and `shapes(ain, oid, data)`, zlib JSON. `roll.data` has
 `YearBuilt`, `EffectiveYearBuilt`, `UseType`, `UseCode`, `Units`, `SitusHouseNo`,
 `SitusFraction`, `SitusDirection`, `SitusStreet`, `SitusUnit`, `SitusCity`, `SitusZIP5`,
-`CENTER_LAT`, `CENTER_LON`. `shapes.data` is a GeoJSON geometry. 2.43M rows each.
+`TaxRateArea`, `TaxRateArea_CITY`, `CENTER_LAT`, `CENTER_LON`. `shapes.data` is a GeoJSON geometry. 2.43M rows each.
 
 ### Join rules (`join.py`)
 - Footprint centroid → parcel by point-in-polygon; when several parcels hold it, the
@@ -106,7 +117,10 @@ false/unknown):
 `u`, `rt` and `ry` are on the parcel's primary footprint only. Footprints under `config.TINY_M2` carry `"tippecanoe": {"minzoom": 15}`. Each line also has
 a top-level `"x"` member, which tippecanoe ignores and `build.py` reads: `pid` (the parcel's
 primary building id; never an AIN), `pri` 1 on that building, `st` street with direction,
-`hn` house number, `city`, `c` [lon, lat] centroid (6 decimals).
+`hn` house number, `city` (situs city), `juris` (jurisdiction, below), `c` [lon, lat]
+centroid (6 decimals). `x` never reaches tiles, block files or search.
+`join.json` `noJurisdiction` counts footprints written without `juris` (unmatched, no roll
+row, or a blank `TaxRateArea_CITY`).
 
 ### Address text (`roll.py`)
 Fixed once, at the source, so tiles, block files and search print the same words:
@@ -122,7 +136,15 @@ Fixed once, at the source, so tiles, block files and search print the same words
   `LOS ANGELES,CA.`), then `roll.CITY_ALIASES`, an explicit hand-made table, maps a
   misspelling or truncation to the place the roll also spells in full (`Whitier` →
   `Whittier`, `La Canada Flt` → `La Canada Flintridge`). No fuzzy matching; a name that could
-  mean two places is left alone. `join.json` `cityAliases` = aliased names seen.
+  mean two places is left alone. `join.json` `cityAliases` = aliased names seen. This
+  mailing place is what addresses, block files and search labels print.
+- Jurisdiction (`roll.jurisdiction`): `TaxRateArea_CITY`, the city whose tax-rate area holds
+  the parcel, or `UNINCORPORATED` for county land. The roll has 88 incorporated cities plus
+  `UNINCORPORATED` (some padded with spaces). Proper-cased, then `roll.JURISDICTION_ALIASES`
+  fixes the roll's spellings that differ from the city's name (`Industry` → `City of
+  Industry`, `La Canada-Flintridge` → `La Canada Flintridge`, `West Lake Village` →
+  `Westlake Village`); the county value is exactly `Unincorporated`. A blank or non-name value
+  is no jurisdiction; none is guessed.
 
 ### Block key
 `[{dir}-]{street-slug}-{hundred}-{even|odd}-{zip5}`, e.g. `n-spring-st-200-even-90012`,
@@ -144,9 +166,19 @@ building), `h` null when unknown, lon/lat the centroid, `flags` = bit OR of
 
 ### Search
 `site/data/search/<shard>.json`: array of `[label, lon, lat, blockKey|null, id, yb|null, flags, rt, ry]`,
-trailing nulls and zeros dropped (missing `flags`/`rt`/`ry` = 0). Label `"{address}, {City}"`.
-Shard rule exactly as la-city-map (`search_index.shard_of`).
-`site/data/search/index.json` = `{"shards": [...]}`. One row per addressed parcel (its
+trailing nulls and zeros dropped (missing `flags`/`rt`/`ry` = 0). Label `"{address}, {City}"` (situs city).
+Shard keys are 2 to 4 characters of the street string (`search_index.street_key`, the
+la-city-map normalisation): the address with its leading house number and fraction removed,
+then a single-letter direction (N, S, E, W) when more words follow, lower-cased, letters and
+digits only (`1234 1/2 N Figueroa St #5` → `figueroast`). A shard starts as the first two
+characters. One whose encoded file is over `SHARD_MAX_BYTES` (400,000) splits by the third
+character of the street string, all or nothing, and a three-character shard over the limit by
+the fourth; a street string no longer than the shard key stays in the shard named by it (so
+`ca` can hold the street `Ca` while `cab`, `cal`, … hold the rest). Splitting stops at 4.
+Lookup: the longest listed key that is a prefix of the typed street string; a typed string
+whose prefix has no listed key has no matches.
+`site/data/search/index.json` = `{"shards": [...]}`, every key; `build.py` removes every old
+shard file before writing. One row per addressed parcel (its
 primary building); multi-building parcels list once. Exact duplicates are dropped: entries
 with the same label and the same block key (or, both without a block, centroids within
 100 m) keep one row, the one with a year built. Each shard is sorted by street text (with
@@ -159,9 +191,12 @@ direction), then house number numerically, then label, so `633 …` comes before
   "byEra": [n0..n4], "eraUnknown": n,
   "zones": {"liq": n, "sl": n, "ap": n, "ne": n},
   "eraZones": [{"era": 0, "n": n, "liq": n, "sl": n, "ap": n, "ne": n}, ...],
-  "headline": {"pre1972": n, "pre1972Liq": n, "share": 0.xx},
+  "headline": {"pre1972": n, "pre1972Liq": n, "share": 0.xx, "dated": n, "pre1972Share": 0.xx,
+               "post1972": n, "post1972Liq": n, "postShare": 0.xx},
   "byCity": [{"city": "Los Angeles", "n": n, "liq": n, "sl": n, "ap": n, "ne": n, "pre1972": n}, ...],
   "retro": {"permits": n, "buildings": n, "ss": n, "ndc": n},
+  "retroProgram": {"asOf": "YYYY-MM-DD", "softStory": {"listed": n, "certified": n},
+                   "concrete": {"listed": n, "completed": n}},
   "quakes": {"n": n, "minMag": 2.0, "from": 1981, "to": 2025, "source": "..."} }
 ```
 `built` is the Pacific calendar date (`config.today()`). `matched` counts buildings joined
@@ -170,10 +205,24 @@ later than the outline vintage (`config.OUTLINE_YEAR` = 2020); they keep their y
 count is of buildings except `retro`: `permits` = distinct retrofit permits on any AIN of a
 matched lot (stacked AINs included); `buildings`, `ss`, `ndc` count parcels (primary
 buildings) with any / soft-story / non-ductile permits.
-`headline.share` = pre1972Liq / pre1972 (era 0 or 1). `quakes` is omitted when
+Headline (`summaries.PRE1972_ERAS` = eras 0 and 1, built 1971 or earlier, is the one
+definition of pre-1972): `dated` = footprints with a year built (the sum of `byEra`);
+`pre1972` of them in eras 0–1, `pre1972Liq` of those in a liquefaction zone, `share` =
+pre1972Liq / pre1972, `pre1972Share` = pre1972 / dated; `post1972` = dated − pre1972,
+`post1972Liq` of those in a liquefaction zone, `postShare` = post1972Liq / post1972.
+`retroProgram` is copied from `retrofits.meta.json` `program` and omitted when that is
+missing: the City of Los Angeles's own program lists on data.lacity.org, read for counts only
+by `fetch_retrofits.py` (`asOf` is the fetch date). `softStory` from `dqq4-799r` "Building
+and Safety - Soft-Story Compliance (P)": `listed` rows, `certified` rows with a
+certificate-of-compliance date (`cofc_issued`). `concrete` from `ke3z-xgni` "Building and
+Safety - NDC Building Level (P)": `listed` rows, `completed` rows with a work-completion date
+(`work_completion`). One row is one building (a complex lists each building at its shared
+address). Neither dataset states a license (attribution "TSB"). The permit join (`rt`, `ry`,
+`retro`) does not use these lists. Shown on the Method page only. `quakes` is omitted when
 `site/data/quakes.json` is missing; its `from`/`to` are Pacific years.
-`byCity` uses `SitusCity` after the place rules above (unincorporated places included as the
-roll names them), sorted by `n` descending.
+`byCity` groups footprints by `x.juris` (jurisdiction above): one row per incorporated city
+plus one row `Unincorporated`, sorted by `n` descending (ties by name); a footprint without a
+jurisdiction is in no row (`join.noJurisdiction`).
 
 ### Grid cells (`cells.ndjson`, z8–13)
 Two resolutions as in la-city-map's `grid.py` (about 1 km at z8–9, about 250 m at z10–13),
@@ -195,6 +244,15 @@ from it; the window's last 8 hours (2026-01-01 00:00–08:00 UTC) need ComCat's 
 an `--offline` run skips when it is not cached (local earthquakes, `le`, only); ComCat would fill days after the HYS file ends and is
 otherwise a cross-check. `mag` is the SCSN preferred magnitude HYS carries (mixed ML/Mc/Mh/Mw,
 as in ComCat; matched events agree to median 0.00).
+
+### `site/data/shakemap-northridge.json`
+`{"type": "FeatureCollection", "event": "ci3144585", "source": "USGS ShakeMap Atlas, M 6.7
+Northridge, 1994-01-17", "features": [...]}`: three MultiLineString features, the ShakeMap
+Atlas MMI contours (`cont_mmi.json`) at MMI 6, 7 and 8, properties `{"mmi": 6|7|8,
+"shaking": "Strong"|"Very strong"|"Severe"}` (the USGS perceived-shaking words). Each USGS
+contour is one closed ring of 34, 20 and 12 points; `shakemap.py` resamples it with a closed
+centripetal Catmull-Rom spline through every USGS point (8 samples per span) and rounds to 4
+decimals. USGS data, public domain.
 
 ### Tiles
 | Archive | Zooms | Layers |

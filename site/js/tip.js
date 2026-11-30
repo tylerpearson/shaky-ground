@@ -5,7 +5,7 @@
 // for a chart whose marks the box must not cover.
 import { ERAS, UNKNOWN, UNKNOWN_LABEL } from "./era.js";
 import { h } from "./dom.js";
-import { builtLine, count, eraWords, footprints, zoneWords } from "./format.js";
+import { builtLine, count, eraWords, footprints, zoneShareWords, zoneWords } from "./format.js";
 
 const OFFSET = 14; // px between the pointer and the box
 const EDGE = 8; // px kept clear of the parent's edges
@@ -64,8 +64,8 @@ function majorityEra(cell) {
   return cell.era != null && (cell[`e${cell.era}`] ?? 0) * 2 > total ? cell.era : null;
 }
 
-// A cell: how many footprints, the era most of them share when most do, then the count in
-// each era.
+// A cell: how many footprints, the era most of them share when most do, the share of them
+// in each zone, then the count in each era.
 export function cellTip(cell) {
   const row = (color, label, n) => [h("dt", {}, h("i", { class: "swatch", style: `background:${color}` }), h("span", {}, label)),
     h("dd", {}, count(n ?? 0))];
@@ -73,6 +73,7 @@ export function cellTip(cell) {
   return h("div", {},
     h("p", { class: "tip-title" }, footprints(cell.n ?? 0)),
     major != null && h("p", { class: "tip-quiet" }, `Most built ${lowerFirst(eraWords(major))}`),
+    h("p", {}, zoneShareWords(cell, cell.n ?? 0).join(" · ")),
     h("dl", { class: "tip-counts" },
       ERAS.map((era) => row(era.color, era.label, cell[`e${era.id}`])),
       cell.eu ? row(UNKNOWN, UNKNOWN_LABEL, cell.eu) : null));
