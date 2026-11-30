@@ -1,0 +1,150 @@
+/* block.css: owned by the block agent. Everything inside #drawer (the block panel and the
+   building card, docs/design.md section 8), plus the rows of the search dropdown #q-list.
+   Tokens and the drawer frame live in app.css (docs/site-modules.md). */
+
+/* ---------- shared: title, close, receipts ---------- */
+.block-panel, .card-panel { position: relative; padding: var(--s-4) var(--s-5); }
+
+.panel-title { margin: 0; font: 600 var(--t-16) / 1.25 var(--font); font-stretch: var(--wdth-text); }
+/* Focus lands on the title so a screen reader announces the panel; it is not a control. */
+.panel-title:focus-visible { outline: none; }
+
+/* Pulled up and out so the glyph centers on the title's first line and ends at the text edge. */
+.panel-close {
+  display: grid; place-items: center; flex: none; width: 32px; height: 32px; margin: -6px -8px 0 0; padding: 0;
+  border: 0; color: var(--ink); transition: background-color var(--t-fast) var(--ease);
+}
+.panel-close:hover { background: var(--wash); }
+
+.receipts { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.receipt { min-width: 0; }
+.receipt p { margin-block: 0; }
+.receipt-label { font-size: var(--t-12); line-height: 1.35; font-weight: 600; }
+.receipt-main { display: flex; align-items: center; gap: var(--s-2); min-width: 0; margin-top: 2px; }
+.receipt-year { flex: none; font-size: var(--t-20); line-height: 1.2; font-weight: 700; }
+.receipt[data-noyear] .receipt-year { font-size: var(--t-14); font-weight: 600; }
+.receipt-addr { min-width: 0; font-size: var(--t-14); overflow-wrap: anywhere; }
+button.receipt-addr {
+  padding: 0; border: 0; text-align: left; line-height: 1.35;
+  text-decoration: underline; text-decoration-color: var(--rule); text-underline-offset: 3px;
+}
+button.receipt-addr:hover { text-decoration-color: currentColor; }
+/* Second lines sit under the address, past the swatch and its gap. */
+.receipt-ground, .receipt-facts, .receipt-link {
+  display: block; margin-left: calc(10px + var(--s-2)); font-size: var(--t-12); line-height: 1.35; color: var(--ink-2);
+}
+.receipt-ground span { white-space: nowrap; }
+.receipt-facts { margin-top: 2px; }
+.receipt-link { margin-top: var(--s-1); color: var(--ink); width: fit-content; }
+.receipts > .receipt-link { margin-left: 0; margin-top: 0; }
+
+/* ---------- building card ---------- */
+.card-panel { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); }
+.card { min-width: 0; }
+.card .panel-title { font-size: var(--t-16); }
+.card .receipt-main { align-items: baseline; }
+.card .receipt-main .swatch { align-self: center; }
+.card .receipt-ground { margin-top: 2px; }
+
+/* ---------- block panel ---------- */
+.block-panel { --roof: 144px; container-type: inline-size; }
+.panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--s-4); margin-bottom: var(--s-3); }
+.panel-legend {
+  display: flex; align-items: center; gap: 6px; margin: var(--s-1) 0 0;
+  font-size: var(--t-12); line-height: 1.35; color: var(--ink-2);
+}
+.diamond { display: block; flex: none; width: 5px; height: 5px; background: var(--ink); transform: rotate(45deg); }
+
+.panel-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) 232px; gap: var(--s-6); align-items: start; }
+
+/* The street strip and the years strip share one ground line, var(--roof) from their tops. */
+.strip { position: relative; min-width: 0; }
+.strip::after {
+  content: ""; position: absolute; left: 0; right: 0; top: var(--roof); height: 1px;
+  background: var(--ink); pointer-events: none;
+}
+.strip .axis { color: var(--ink-2); white-space: nowrap; }
+
+/* ---------- street strip ---------- */
+.slots { display: flex; align-items: flex-start; margin: 0 -4px; padding: 0 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin; }
+.slot {
+  --gap: clamp(1px, calc((100% - 9.99px) * 1000), 2px); /* 2px, or 1px once a slot is under 10px */
+  position: relative; display: flex; flex: none; flex-direction: column;
+  width: clamp(6px, calc(100% / var(--n)), 44px); padding: 0 0 18px; border: 0; border-radius: 0;
+}
+.slot:focus-visible { outline: none; }
+.slot:focus-visible .bar { outline: 2px solid var(--signal); outline-offset: 2px; }
+.slot .roof { display: flex; flex-direction: column; align-items: stretch; justify-content: flex-end; height: var(--roof); }
+.slot .bar {
+  display: block; height: var(--bar); margin-right: var(--gap);
+  background: var(--c); border-radius: var(--radius) var(--radius) 0 0;
+  transition: background-color var(--t-fast) var(--ease);
+}
+.slot[data-nh] .bar { background: none; box-shadow: inset 0 0 0 1px var(--c); }
+.slot .diamond { align-self: center; margin: 0 var(--gap) 5px 0; }
+.bar-label { align-self: center; margin: 0 var(--gap) var(--s-1) 0; }
+.slot:is([data-lit], [aria-pressed="true"]) .bar { background: var(--signal); }
+.slot[data-nh]:is([data-lit], [aria-pressed="true"]) .bar { background: none; box-shadow: inset 0 0 0 1px var(--signal); }
+
+.lanes { display: flex; flex-direction: column; gap: 1px; margin: 2px var(--gap) 0 0; }
+.lane { display: block; height: 4px; background: var(--wash); }
+.lane[data-ne] { background: var(--hatch); }
+.lane[data-on][data-zone="liq"] { background: var(--zone-liq); }
+.lane[data-on][data-zone="sl"] { background: var(--zone-slide); }
+.lane[data-on][data-zone="ap"] { background: var(--zone-ap); }
+.slot .num { position: absolute; bottom: 0; }
+.slot .num.first { left: 0; }
+.slot .num.last { right: 0; }
+.slot .num.first.last { right: auto; }
+
+/* ---------- years strip ---------- */
+.years { display: flex; gap: var(--s-3); }
+.years .roof { position: relative; height: var(--roof); }
+.years-plot { position: relative; flex: 1; min-width: 0; }
+.ybar {
+  position: absolute; bottom: 0; display: block; height: var(--y);
+  width: max(2px, calc(100% / var(--span) - 1px)); background: var(--c);
+  transition: background-color var(--t-fast) var(--ease);
+}
+.ybar.none { left: 0; width: 10px; background: var(--era-none); }
+.ybar[data-lit] { background: var(--signal); }
+.rule { position: absolute; bottom: 0; width: 1px; height: 120px; background: var(--ink); }
+.rule-label { position: absolute; bottom: calc(100% + var(--s-1)); left: 0; transform: translateX(-50%); color: var(--ink); }
+.era-band { position: relative; height: 4px; margin-top: 2px; }
+.era-band i { position: absolute; top: 0; height: 100%; }
+.decades { position: relative; height: 14px; margin-top: var(--s-1); }
+.decades span { position: absolute; top: 0; transform: translateX(-50%); }
+.years-none { flex: none; width: 36px; }
+.years-none .axis { display: block; margin-top: 10px; }
+
+/* A narrow stage (the 821-1099px rail) puts the receipts under the two strips. */
+@container (max-width: 760px) {
+  .panel-body { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-5) var(--s-5); }
+  .receipts { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; gap: var(--s-4) var(--s-6); }
+}
+
+/* ---------- phone: the drawer is a block in the page flow ---------- */
+@media (max-width: 820px) {
+  .block-panel, .card-panel { padding: var(--s-4) var(--gutter) var(--s-5); }
+  .panel-body { grid-template-columns: minmax(0, 1fr); gap: var(--s-5); }
+  .receipts { grid-column: auto; flex-direction: column; }
+  .panel-close { width: 44px; height: 44px; margin: -12px -12px 0 0; }
+  /* An address stays a line of text; its touch target is 44px. */
+  button.receipt-addr { position: relative; }
+  button.receipt-addr::after { content: ""; position: absolute; inset: -12px 0; }
+}
+
+/* ---------- search dropdown rows (#q-list, the search agent's) ---------- */
+#q-list { overflow: hidden auto; max-height: min(320px, 60svh); }
+#q-list li {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-3);
+  min-height: 40px; padding: 0 var(--s-3); cursor: pointer;
+}
+#q-list li.active { background: var(--wash); }
+.q-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.q-city { color: var(--ink-2); }
+.q-year { display: flex; flex: none; align-items: center; gap: 6px; font-size: var(--t-12); color: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .panel-close, .slot .bar, .ybar { transition: none; }
+}

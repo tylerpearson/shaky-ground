@@ -1,0 +1,81 @@
+/* replay.css: owned by the replay agent. Everything inside #band. Tokens and the frame live in app.css
+   (docs/site-modules.md). Spec: docs/design.md section 7, "Band". */
+
+#band {
+  display: grid; grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  --track-pad: var(--s-5);
+}
+
+/* ---------- transport ---------- */
+.replay-transport { display: flex; align-items: center; gap: var(--s-5); padding: 0 var(--gutter); min-width: 0; }
+
+.replay-play {
+  display: grid; place-items: center; flex: none; width: 40px; height: 40px; padding: 0;
+  border: 0; border-radius: var(--radius); background: var(--signal); color: var(--on-signal);
+  transition: transform var(--t-fast) var(--ease);
+}
+.replay-play svg { fill: currentColor; }
+.replay-play:active { transform: scale(0.94); }
+
+/* Fixed width so the minute readout ("Jan 17, 1994, 4:31 am") does not move the band. */
+.replay-readout { width: 8.6em; white-space: nowrap; color: var(--band-ink); font-variant-numeric: tabular-nums; }
+
+/* ---------- track ---------- */
+/* One vertical stack in 96px: chip 2-26, trace 24-84 (midline 54), ticks 80-84, years 85-96. */
+.replay-track { position: relative; height: var(--band-h); margin: 0 var(--track-pad); }
+
+.replay-trace { position: absolute; left: 0; top: 24px; width: 100%; height: 60px; }
+.replay-trace-lit { will-change: clip-path; }
+
+.replay-axis { position: absolute; inset: 0; pointer-events: none; }
+.replay-axis span {
+  position: absolute; top: 85px; transform: translateX(-50%); line-height: 11px; color: var(--band-ink-2);
+}
+.replay-axis span::before {
+  content: ""; position: absolute; left: 50%; top: -5px; width: 1px; height: 4px; background: var(--band-rule);
+}
+
+/* Playhead: 1px line the full height of the band, a 10px signal dot on the midline ringed by the band. */
+.replay-head {
+  position: absolute; left: -0.5px; top: 0; bottom: 0; width: 1px; background: var(--band-ink);
+  pointer-events: none; will-change: transform;
+}
+.replay-head i {
+  position: absolute; left: 50%; top: 54px; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+  border: 2px solid var(--band); border-radius: 50%; background: var(--signal);
+}
+
+/* The Northridge chip stands on the track above its spike, tied to it by a 1px leader. */
+.replay-chip-box { position: absolute; top: 2px; width: 0; z-index: 2; }
+.replay-chip {
+  position: absolute; left: 0; top: 0; transform: translateX(-50%); height: 24px; padding: 0 var(--s-2);
+  border: 0; border-radius: var(--radius); background: var(--signal); color: var(--on-signal);
+  font-weight: 600; white-space: nowrap;
+}
+.replay-leader { position: absolute; left: -0.5px; top: 24px; width: 1px; height: 4px; background: var(--signal); }
+
+/* The control: a transparent native range over the trace, 44px of hit height. */
+.replay-range {
+  position: absolute; left: 0; top: 32px; width: 100%; height: 44px; margin: 0; z-index: 1;
+  appearance: none; -webkit-appearance: none; background: transparent; cursor: pointer; opacity: 0;
+}
+.replay-range:focus-visible { opacity: 1; outline: 2px solid var(--signal); outline-offset: 2px; }
+.replay-range::-webkit-slider-runnable-track { height: 44px; background: transparent; }
+.replay-range::-moz-range-track { height: 44px; background: transparent; }
+.replay-range::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 44px; background: transparent; border: 0; }
+.replay-range::-moz-range-thumb { width: 2px; height: 44px; background: transparent; border: 0; }
+
+.replay-tip { left: 0; top: 0; white-space: nowrap; color: var(--ink); }
+
+/* ---------- phone: transport row, then the track ---------- */
+@media (max-width: 820px) {
+  #band { grid-template-columns: minmax(0, 1fr); --track-pad: var(--gutter); }
+  .replay-transport { padding: var(--s-3) var(--gutter) 0; gap: var(--s-4); }
+  .replay-play { width: 44px; height: 44px; }
+  /* The chip keeps its 24px; its touch target is 44px. */
+  .replay-chip::before { content: ""; position: absolute; inset: -10px -4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .replay-play { transition: none; }
+}

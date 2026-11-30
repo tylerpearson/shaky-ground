@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shaky Ground</title>
+  <meta name="description" content="Every building in Los Angeles County by the era it was built in, on the state's earthquake hazard zone maps, with the earthquakes of 1981 to 2025." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" />
+  <link href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css" rel="stylesheet" integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="anonymous" />
+  <link rel="stylesheet" href="css/app.css" />
+  <link rel="stylesheet" href="css/rail.css" />
+  <link rel="stylesheet" href="css/block.css" />
+  <link rel="stylesheet" href="css/replay.css" />
+  <script src="https://cdn.jsdelivr.net/npm/pmtiles@4.5.0/dist/pmtiles.js" integrity="sha384-pbKNZbDshUsLnZMIVsn/t+j3xEY9PGfuX5Z22l5rcy/obXz3EwaMx1F5d9sRsJMn" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js" integrity="sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL" crossorigin="anonymous"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <aside class="rail" id="rail">
+    <h1 class="title"><span>Shaky</span> <span>Ground</span></h1>
+    <div class="search" id="search">
+      <input id="q" type="search" placeholder="Address" autocomplete="off" spellcheck="false"
+        aria-label="Address" role="combobox" aria-autocomplete="list" aria-controls="q-list" aria-expanded="false" />
+      <ul id="q-list" role="listbox" aria-label="Addresses" hidden></ul>
+    </div>
+    <div class="rail-body" id="rail-body"></div>
+  </aside>
+
+  <main class="stage" id="stage">
+    <div class="map-frame">
+      <div id="map" role="application" aria-label="Map of Los Angeles County buildings by construction era, on earthquake hazard zones"></div>
+      <div class="map-ramp" id="map-ramp" aria-hidden="true"></div>
+      <div class="tip" id="map-tip" role="status" hidden></div>
+    </div>
+    <div class="key" id="key" role="group" aria-label="Map key"></div>
+    <section class="drawer" id="drawer" aria-label="Block" inert></section>
+  </main>
+
+  <section class="band" id="band" aria-label="Earthquakes, 1981 to 2025"></section>
+</body>
+</html>
