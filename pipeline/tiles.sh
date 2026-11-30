@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Tile the build output (pipeline/join.py, build.py, zones.py) for the map:
+#   site/data/buildings/<x>-<y>.pmtiles  z14-16 footprints, one archive per z10 region,
+#                                        layer "buildings"; join.py tags footprints under
+#                                        config.TINY_M2 m2 to start at z15; the "a" (area)
+#                                        prop is left out of the tiles
+#   site/data/buildings/index.json       which regional archives exist
+#   site/data/cells.pmtiles              z8-13 grid cells, layer "cells" (each cell carries its
+#                                        own zoom range: ~1 km at z8-10, ~250 m at z11-13)
+#   site/data/zones.pmtiles              z8-16 layers liq, slide, ap, noeval, faults
+#                                        (skipped, with a warning, when data/build/zones is missing)
+# Every archive must stay under 90 MB and site/ under 1 GB. Needs tippecanoe and pmtiles.
+# Usage: pipeline/tiles.sh
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+BUILD=data/build
+OUT=site/data
+TMP="$PWD/$BUILD/tiles-tmp"  # absolute: tippecanoe requires it
+MAX_ARCHIVE_BYTES=90000000   # stay well under GitHub's 100 MB file limit
+MAX_SITE_BYTES=1000000000    # GitHub Pages limit
+
+rm -rf "$TMP"
+mkdir -p "$TMP/regions" "$OUT/buildings"
+trap 'rm -rf "$TMP"' EXIT
+
+# Keep every feature at every zoom; spill to the temp dir so cleanup covers it.
+KEEP_ALL=(--temporary-directory="$TMP" --drop-rate=1 --no-feature-limit --no-tile-size-limit)
+
+# Coordinate grid per tile: 2^11 at z16 (~0.3 m), 2^10 at z14-15 (~2.4 m / ~1.2 m), all
+# below a screen pixel. Tippecanoe's default (2^12) put central LA (region 175-408, 880k
+# footprints) at 103 MB; this brings it to ~84 MB.
+BUILDING_DETAIL=(--full-detail=11 --low-detail=10)
+
+size_of() { stat -f %z "$1" 2>/dev/null || stat -c %s "$1"; }
+check_size() {
+  local size; size=$(size_of "$1")
+  if (( size >= MAX_ARCHIVE_BYTES )); then
+    echo "error: $1 is $size bytes (limit $MAX_ARCHIVE_BYTES)" >&2
+    exit 1
+  fi
+}
+
+echo "cells.pmtiles" >&2
+tippecanoe --output="$OUT/cells.pmtiles" --force --quiet --read-parallel \
+  --layer=cells --minimum-zoom=8 --maximum-zoom=13 "${KEEP_ALL[@]}" --no-tiny-polygon-reduction \
+  "$BUILD/cells.ndjson"
+check_size "$OUT/cells.pmtiles"
+
+if [[ -d "$BUILD/zones" ]]; then
+  echo "zones.pmtiles" >&2
+  layers=()
+  for name in liq slide ap noeval faults; do
+    layers+=(--named-layer="$name:$BUILD/zones/$name.ndjson")
+  done
+  tippecanoe --output="$OUT/zones.pmtiles" --force --quiet --read-parallel \
+    --minimum-zoom=8 --maximum-zoom=16 "${KEEP_ALL[@]}" "${layers[@]}"
+  check_size "$OUT/zones.pmtiles"
+else
+  echo "warning: $BUILD/zones missing (run pipeline/zones.py); zones.pmtiles skipped" >&2
+fi
+
+echo "buildings: tiling" >&2
+tippecanoe --output="$TMP/buildings.mbtiles" --force --quiet --read-parallel \
+  --layer=buildings --minimum-zoom=14 --maximum-zoom=16 "${KEEP_ALL[@]}" \
+  --no-tiny-polygon-reduction --hilbert --exclude=a "${BUILDING_DETAIL[@]}" \
+  "$BUILD/buildings.ndjson"
+
+echo "buildings: splitting by z10 region" >&2
+python3 -I pipeline/split_tiles.py "$TMP/buildings.mbtiles" "$TMP/regions"
+rm "$TMP/buildings.mbtiles"
+
+rm -f "$OUT"/buildings/*.pmtiles "$OUT/buildings/index.json"
+for src in "$TMP"/regions/*.mbtiles; do
+  dest="$OUT/buildings/$(basename "$src" .mbtiles).pmtiles"
+  pmtiles convert --quiet --tmpdir="$TMP" "$src" "$dest"
+  rm "$src"
+  check_size "$dest"
+done
+mv "$TMP/regions/index.json" "$OUT/buildings/index.json"
+
+total=$(du -sk site | cut -f1)
+if (( total * 1024 >= MAX_SITE_BYTES )); then
+  echo "error: site/ is ${total} KB (limit $MAX_SITE_BYTES bytes)" >&2
+  exit 1
+fi
+ls -lh "$OUT/cells.pmtiles" "$OUT/zones.pmtiles" 2>/dev/null >&2 || true
+du -sh "$OUT/buildings" site >&2
