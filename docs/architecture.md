@@ -25,7 +25,7 @@ of meters to cancellation on building-sized rings).
 | `fetch_retrofits.py` | LADBS permits `pi9x-tg5x`, `dyxf-7hc4`, `e67z-kt2n` | `data/raw/retrofits.json`: `{apn: [{"y": issueYear, "k": "ss"|"ndc", "p": permitNbr, "s": statusDesc}]}` (apn = 10-digit AIN; a permit matching both kinds appears once per kind; includes pre-2015 voluntary Div. 93/95 retrofits, filter on `y` for the mandatory era). `data/raw/retrofits.meta.json`: inclusion rules, counts by kind/year/status, ordinance citations (Ord. 183893 covers both programs; 183894 is unrelated), City lookup URLs, and `program`: counts from the City's own program lists (below) |
 | `shakemap.py` (`--refresh` re-downloads) | USGS ShakeMap Atlas MMI contours for Northridge (`ci3144585`), cached at `data/raw/shakemap/cont_mmi.json` | `site/data/shakemap-northridge.json` (below); fails if the download's shape differs or the output is over 30 KB |
 | `quakes.py` (`--offline`: cached downloads only) | SCEDC Hauksson–Yang–Shearer relocated catalog where it covers, USGS ComCat otherwise | `site/data/quakes.json` |
-| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,liq-edge,slide,ap,noeval,faults}.ndjson` (simplified; `liq-edge` below); `site/data/outside.json` (below); `load_zone_index()` for `join.py` |
+| `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,liq-edge,slide,slide-edge,ap,noeval,faults}.ndjson` (simplified; `liq`/`slide` stitched at sheet seams, `liq-edge`/`slide-edge` below); `site/data/outside.json` (below); `load_zone_index()` for `join.py` |
 | `join.py` (+`stores.py`, `roll.py`) | buildings store, parcel store, zones, retrofits | `data/build/buildings.ndjson`, `data/build/join.json` (counts, match kinds, timings) |
 | `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json`, `data/raw/retrofits.meta.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner, `join.retroParcels` ≠ `meta.retro.buildings`, or the `byCity` `n` sum plus `join.noJurisdiction` ≠ `meta.buildings` |
 | `spike.py` | every source | stdout: row counts, fields, HEIGHT unit check, one joined Eagle Rock building |
@@ -46,23 +46,40 @@ Cached downloads (`quakes.py`, `shakemap.py`) go through `download.py`
   axis-aligned rectangles; two cells off Palos Verdes and Long Beach are partly mapped). Props
   `code` (USGS quad code) and `q` (name, when CGS lists the quad with an `ap`-only map). The
   map draws water above this layer.
-- Tile props: `liq`/`slide`/`ap`: `q` (quad name); `liq-edge`: none. `faults`: `n` name, `age` 0 historic /
+- Tile props: `liq`/`slide`/`ap`: `q` (quad name); `liq-edge`/`slide-edge`: none. `faults`: `n` name, `age` 0 historic /
   1 latest Quaternary / 2 late Quaternary / 3 undifferentiated Quaternary, `slip` 0 >5 /
   1 1–5 / 2 0.2–1 / 3 <0.2 mm/yr (omitted if unspecified), `inf` 1 = inferred/approximate.
-- `liq-edge`: the liquefaction outline the map strokes. CGS publishes liquefaction zones one
-  7.5′ map sheet at a time, so a zone that crosses a sheet edge is two polygons, and
-  stroking their rings draws the straight sheet edge through the zone. `liq-edge` is the
-  `liq` rings (outer and holes, after simplification) as LineStrings with the seams left
-  out; no props. A seam is a segment that is axis-aligned (ends under `SEAM_SKEW_M` 3 m
-  apart across the axis), at least `SEAM_MIN_M` 5 m long, with both ends in the seam band
-  of the same grid line: meridians −92.5 to −72.5 m from the nominal 0.125° longitude,
-  parallels −5 to +10 m from the nominal latitude. Measured on the county's rings
-  (10,561 km): 542 km of seams, 320 km on meridians 83–89 m west of nominal (NAD27 sheet
-  corners in NAD83 data) and 222 km on parallels 1–6 m north; no other offset gathers more
-  than 3 km. A ring is split at its seams and each remaining run is one LineString (a ring
-  with no seam stays closed): 1,624 features, 10,020 km. Where a zone stops at a sheet whose
+- Sheet seams (`liq`, `slide`). CGS publishes liquefaction and landslide zones one 7.5′ map
+  sheet at a time, so a zone that crosses a sheet edge is two polygons. A seam is a ring
+  segment (after simplification) that is axis-aligned (ends under `SEAM_SKEW_M` 3 m apart
+  across the axis, or `SEAM_SLOPE` 0.5% of its length), at least `SEAM_MIN_M` 5 m long, with
+  both ends in the seam band of the same grid line: meridians −92.5 to −72.5 m from the
+  nominal 0.125° longitude, parallels −5 to +10 m from the nominal latitude. Measured on the
+  county's rings: liquefaction (10,561 km) has 552 km of seams, 319 km on meridians 83–89 m
+  west of nominal (NAD27 sheet corners in NAD83 data) and 233 km on parallels 1–6 m north, and
+  no other offset gathers more than 3 km; landslide (37,893 km, stair-stepped from a raster)
+  has 347 km, 202 and 145, over a floor of real stair steps, so a few short steps that lie on
+  a sheet line count as seams.
+- Seam rule, fill: the two sheets drew their shared edge up to a few metres apart (4.7 m at
+  Palos Verdes, −118.376), which left a hairline of map between the two fills at every zoom.
+  `zones.SeamGrid` stitches them: at every along-axis vertex position (knot) of any seam
+  segment on a grid line, the closest pair of seam segments facing each other across it (zone
+  on the west/south side against zone on the east/north side, from ring winding), at most
+  `SEAM_PAIR_M` 10 m apart, both move to the course midway between them, and each paired
+  segment takes every knot where it is paired, so both polygons carry identical vertices along
+  the seam. A seam vertex moves at most 5 m (p99 2 m for liquefaction, 4.3 m for landslide);
+  nothing off a seam moves; a zone with no neighbour across the sheet edge, and a zone's own
+  stair step lying on the sheet line beside a seam, stay put. `tiles.sh` passes
+  `--detect-shared-borders` so tippecanoe simplifies those shared vertices alike below z13.
+  The flags (`load_zone_index`) still use the raw polygons.
+- Seam rule, outline: `liq-edge` and `slide-edge` are the outlines the map strokes (stroking
+  the polygon rings would draw the straight sheet edge through the zone). Each is the stitched
+  rings (outer and holes) as LineStrings with the seam segments left out; no props. A ring is
+  split at its seams and each remaining run is one LineString (a ring with no seam stays
+  closed): `liq-edge` 1,623 features, 10,009 km; `slide-edge` 32,497 features, 37,547 km,
+  tiled at z13 only (the map strokes it from z14.6). Where a zone stops at a sheet whose
   neighbour was not evaluated, that straight edge is a seam too and is not stroked; the fill
-  (`liq`) still ends there against the hatch.
+  still ends there against the hatch.
 - API: `zones.load_zone_index().flags(lon, lat)` → bit OR of `config.LIQ|SLIDE|AP|NOEVAL`;
   `zones.flag_props(mask)` → `{"liq":1,"sl":1,"ap":1,"ne":1}` subset. Exact against the raw
   (unsimplified) polygons.
@@ -273,7 +290,7 @@ decimals. USGS data, public domain.
 |---|---|---|
 | `site/data/buildings/<z12x>-<z12y>.pmtiles` + `buildings/index.json` | z14–16 | `buildings`; footprints under `config.TINY_M2` dropped below z15 |
 | `site/data/cells.pmtiles` | z8–13 | `cells` |
-| `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `liq-edge`, `slide`, `ap`, `noeval`, `faults` |
+| `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `liq-edge`, `slide`, `slide-edge` (z13 only), `ap`, `noeval`, `faults` |
 
 `buildings/index.json` = `{"zoom": 12, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...]}`.
 Every file < 25 MiB (Cloudflare's static-asset limit; archives are split by z12 tile for it:
@@ -283,9 +300,10 @@ Building tiles leave out `a` and use a coarser coordinate grid than tippecanoe's
 a screen pixel); at the default, central LA as one z10 archive was 103 MB. `tiles.sh` fails
 rather than ship an archive ≥ 26,000,000 bytes or a `site/` ≥ 1 GB. It also strips tippecanoe's recorded command line and path-based
 name/description from every archive (`pipeline/tile_metadata.py`) and fails if a local path
-remains. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms`,
-drop rate 1, no feature limit) never drop a feature, but below z13 polygons are simplified to
-about a screen pixel and polygons smaller than a pixel merge into pixel marks (tippecanoe's
+remains. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms
+--detect-shared-borders`, drop rate 1, no feature limit) never drop a feature, but below z13
+polygons are simplified to about a screen pixel (shared borders, such as stitched sheet seams,
+alike on both sides) and polygons smaller than a pixel merge into pixel marks (tippecanoe's
 tiny-polygon reduction). z13 (a tile unit is about 1 m, the precision `zones.py` simplifies
 to) holds full detail and MapLibre overzooms it.
 
@@ -314,6 +332,6 @@ git-ignored on `main`.
 
 Modules (`site/js/`): `main.js` (wiring + URL state), `data.js` (fetch + caches), `tiles.js`
 (`regional://` protocol), `map.js` (sources/layers/camera/pick), `era.js` (palette, labels: `ERAS`, `UNKNOWN`, `ZONES`, `HATCH`, `STIPPLE`, `MAP`, `eraOf`, `eraColor`, `zonesOf`, `eraColorExpression`, `cellEraColorExpression`; spec in `docs/design.md`),
-`zones.js` (zone layers + toggles + hatch and stipple; the liquefaction outline from `liq-edge`), `screen.js` (`PHONE_QUERY`, `phone`: the one-column layout's media query), `replay.js` (quake slider, typed arrays, one
+`zones.js` (zone layers + toggles + hatch and stipple; the liquefaction and landslide outlines from `liq-edge` and `slide-edge`), `screen.js` (`PHONE_QUERY`, `phone`: the one-column layout's media query), `replay.js` (quake slider, typed arrays, one
 GeoJSON source), `block.js` (row panel), `search.js`, `rail.js`, `card.js` (single building),
 `format.js`, `dom.js`.

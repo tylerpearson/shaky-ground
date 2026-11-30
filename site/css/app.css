@@ -18,7 +18,7 @@
   /* The map's hatch tile (zones.js hatchImage, HATCH in era.js): 8px, one 1px --ink-3 diagonal
      and its corner pieces, at the map layer's 0.8 opacity. */
   --hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M0 8L8 0M-1 1L1-1M7 9L9 7' stroke='%2365677a' stroke-opacity='.8' stroke-linecap='square'/%3E%3C/svg%3E") 0 0 / 8px 8px;
-  --map-water: #c3c9d6; --map-park: #e4ece5; --map-road: #fdfdff;
+  --map-water: #a3aec5; --map-park: #e4ece5; --map-road: #fdfdff;
   --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --wdth-display: 62%; --wdth-tight: 80%; --wdth-text: 100%;
   --t-11: 0.6875rem; --t-12: 0.75rem; --t-14: 0.875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem; --t-40: 2.5rem; --t-56: 3.5rem;
@@ -64,18 +64,21 @@ a { color: inherit; text-underline-offset: 2px; }
 .swatch[data-hatch] { background: var(--hatch); }
 
 /* ---------- page grid (desktop) ---------- */
+/* In the DOM (and so in Tab order): title and search, the stage with the key, the rest of the
+   rail, the band. On the page the rail is one left column: its head stays put and its body
+   scrolls under it. */
 body {
   display: grid; height: 100dvh; overflow: hidden;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) var(--band-h);
+  grid-template-rows: auto minmax(0, 1fr) var(--band-h);
 }
-.rail {
-  grid-column: 1; grid-row: 1; min-height: 0; overflow-y: auto; padding: var(--gutter);
-  background: var(--ground); border-right: 1px solid var(--rule);
-}
-.stage { grid-column: 2; grid-row: 1; position: relative; min-height: 0; overflow: hidden; }
+.rail, .rail-body { grid-column: 1; background: var(--ground); border-right: 1px solid var(--rule); }
+/* The head keeps the gap under the search, so the body's text scrolls out below the field, not against it. */
+.rail { grid-row: 1; padding: var(--gutter) var(--gutter) var(--s-4); }
+.rail-body { grid-row: 2; min-height: 0; overflow-y: auto; padding: 0 var(--gutter) var(--gutter); }
+.stage { grid-column: 2; grid-row: 1 / 3; position: relative; min-height: 0; overflow: hidden; }
 .band {
-  grid-column: 1 / -1; grid-row: 2; position: relative; z-index: var(--z-band);
+  grid-column: 1 / -1; grid-row: 3; position: relative; z-index: var(--z-band);
   background: var(--band); color: var(--band-ink);
 }
 
@@ -106,7 +109,7 @@ body {
 
 /* ---------- rail body: the roles the shell sets; the contents are rail.css ---------- */
 .headline {
-  margin: var(--s-5) 0 0; text-wrap: balance;
+  margin: var(--s-2) 0 0; text-wrap: balance;
   font: 500 var(--t-20) / 1.3 var(--font); font-stretch: var(--wdth-text);
 }
 .headline b, .headline strong { font-weight: 700; }
@@ -131,7 +134,7 @@ body {
 /* No map (no WebGL) or no data: the search, the key and the replay have nothing to act on. */
 /* #band by id: replay.css sets its display on the id. */
 :is([data-nomap], [data-nodata]) :is(.search, .key, #band, .map-ramp) { display: none; }
-body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* no band, no row for it */
+body:is([data-nomap], [data-nodata]) { grid-template-rows: auto minmax(0, 1fr); } /* no band, no row for it */
 /* The error the rail shows when the data does not load: its retry is the base button. */
 .rail-body > p > button, #load-failed > a { margin-left: var(--s-2); }
 .map-ramp { display: none; }
@@ -269,6 +272,10 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
      (z-index 2), so the opened attribution covers the ramp. */
   .map-frame { order: 5; position: relative; inset: auto; flex: none; height: 64svh; min-height: min(360px, calc(100svh - var(--s-4))); margin-top: var(--s-3); isolation: isolate; }
   body[data-drawer] .map-frame { height: 44svh; min-height: 0; }
+  /* No map: the frame is as tall as its one sentence. */
+  body[data-nomap] .map-frame { height: auto; min-height: 0; }
+  body[data-nomap] #map { position: static; }
+  body[data-nomap] .map-off { padding: var(--s-4) var(--gutter) 0; }
   #map { z-index: auto; }
   .map-ramp {
     display: block; position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 1;

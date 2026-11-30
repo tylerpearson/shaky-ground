@@ -60,9 +60,9 @@ function keysOf(records) {
 
 // Every record whose address starts with the query, or, from three characters, has it at
 // the start of a word ("colorado blvd" finds every house on it). A "<number> <street>"
-// query whose number is not on the street lists the street's other numbers instead (rank
-// puts the nearest first), the street's direction optional ("100 main st" finds
-// "100 N Main St").
+// query also takes that number on the street with a direction ("200 main st" finds
+// "200 N Main St" beside "200 Main St"); when the number is nowhere on the street, it lists
+// the street's other numbers instead (rank puts the nearest first).
 function match(records, q) {
   const all = keysOf(records);
   const found = [];
@@ -70,15 +70,16 @@ function match(records, q) {
     if (all[i].startsWith(q) || (q.length >= 3 && all[i].includes(` ${q}`))) found.push(records[i]);
   }
   const numbered = q.match(/^(\d+) (\D.*)$/);
-  if (!numbered || found.some((r) => houseNumber(r.addr) === Number(numbered[1]))) return found;
+  if (!numbered) return found;
   const [, number, street] = numbered;
-  const near = [];
+  const onStreet = []; // every numbered record on the street, whatever its direction
   for (let i = 0; i < all.length; i++) {
     const rest = all[i].replace(/^[\d ]+(?=\D)/, ""); // the street and city, with any direction
-    const onStreet = rest.startsWith(street) || rest.replace(/^[nsew] /, "").startsWith(street);
-    if (onStreet && Number.isFinite(houseNumber(records[i].addr))) near.push(records[i]);
+    const named = rest.startsWith(street) || rest.replace(/^[nsew] /, "").startsWith(street);
+    if (named && Number.isFinite(houseNumber(records[i].addr))) onStreet.push(records[i]);
   }
-  return near; // rank orders them by distance from the number
+  const exact = [...found, ...onStreet].filter((r) => houseNumber(r.addr) === Number(number));
+  return exact.length ? [...new Set([...found, ...exact])] : onStreet;
 }
 
 // One record per label and block.

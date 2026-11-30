@@ -45,9 +45,11 @@ cream.
 
 ```
 +----------------+----------------------------------------------+
-| rail 384px     | [ key ]  stage: map               [zoom/N]   |
+| rail head 384px| [ key ]  stage: map               [zoom/N]   |
+| (title, search)|                                              |
+|----------------|                                              |
+| rail body      |                                              |
 | scrolls inside |                                              |
-|                |                                              |
 |                | +------------------------------------------+ |
 |                | | block panel (when open): its content's   | |
 |                | | height, at most 62% of the stage         | |
@@ -56,10 +58,18 @@ cream.
 +----------------+----------------------------------------------+
 ```
 
-- `body` is a grid: columns `var(--rail-w) 1fr`, rows `1fr var(--band-h)`, height `100dvh`,
-  no page scroll. The band spans both columns.
-- Rail: `--rail-w` 384px (320px from 821px to 1099px), padding 16px, `overflow-y: auto`,
-  background `--ground`, a 1px `--rule` line on its right edge.
+- `body` is a grid: columns `var(--rail-w) 1fr`, rows `auto 1fr var(--band-h)`, height
+  `100dvh`, no page scroll. The band spans both columns; the stage spans the first two rows.
+- Rail: `--rail-w` 384px (320px from 821px to 1099px), background `--ground`, a 1px `--rule`
+  line on its right edge. It is two grid items in one column: the head (`#rail`: title and
+  search, padding 16px all round) stays put, and the body (`#rail-body`: headline to Method,
+  padding 0 16px 16px, `overflow-y: auto`) scrolls under it. The head keeps the 16px under
+  the search, so scrolled text goes out of sight below the field, not against its border;
+  the headline's own top margin is 8px, 24px from the field in all. At rest it reads as one
+  column.
+- DOM order, and so Tab order: rail head, stage (key, map, drawer), rail body, band. A
+  keyboard reader reaches the zone switches right after the search, not after the whole
+  rail.
 - Stage: the map fills it. The key sits top left, 12px from the edges. MapLibre's zoom
   control, with the compass, sits top right; the attribution is compact, bottom right:
   folded on load on every screen (the (i) button opens it), and lifted above the drawer
@@ -178,8 +188,8 @@ everything.
 | `background` | `--ground` `#f1f2f6` |
 | `park` | `#e4ece5` at opacity 0.7 |
 | `hillshade` | type `hillshade` on its own `raster-dem` source (same terrarium tiles; a separate source from the terrain one avoids artifacts): shadow `rgba(19,20,38,0.28)`, highlight `rgba(255,255,255,0.6)`, accent `rgba(19,20,38,0.10)`, exaggeration 0.35, illumination direction 315, anchor `map` |
-| `water` | `#c3c9d6`, a neutral gray-violet: no zone is blue, so the ocean can never be read as a zone, and the liquefaction magenta can never be read as water |
-| `waterway` | line `#c3c9d6`, 1px to z13, 2px at z16 |
+| `water` | `#a3aec5` (oklch 0.75 0.035 265), a calm slate blue-gray: no zone is blue, so the ocean can never be read as a zone, and it is darker than the liquefaction tint, so the magenta cannot be read as water even by a red-green color-blind reader (section 6) |
+| `waterway` | line `#a3aec5`, 1px to z13, 2px at z16 |
 | `landuse_residential`, `landcover_wood` | remove |
 | `tunnel_*`, `aeroway-*`, `road_area_pier`, `road_pier`, `highway_path`, `railway_*`, `boundary_*`, all `*_casing`, `*_subtle` | remove |
 | `highway_minor` | `#fdfdff`, opacity 0.6, minzoom 13, width 0.5px at z13 to 3px at z16 |
@@ -404,7 +414,7 @@ landslide fill is opaque, so it hides the magenta under it; the stipple is drawn
 fills, so the yellow keeps the liquefaction dots, and the light dots carry a thin dark rim
 that shows on the yellow. At building zoom the yellow wash over the magenta tint is a
 slightly warmer yellow with the dark dots on it. Magenta cannot be read as water (the
-water is gray-violet and no zone is blue), as an era (the indigo ramp has no pink in it, and
+water is a darker slate blue-gray and no zone is blue), as an era (the indigo ramp has no pink in it, and
 the stipple is a texture no era has), or as a verdict color (it is not red, orange or
 green). The yellow is pale and greenish-lemon, clear of the orange of a verdict color.
 Magenta and yellow differ in lightness as well as hue, so they stay apart under red-green
@@ -419,8 +429,12 @@ removed (`pipeline/zones.py`, `edge_features`; tested by `pipeline/tests`;
 docs/architecture.md). `slide-edge` is as large as the landslide polygons and its outline is
 drawn only from z14.6, so it is in the z13 tiles only. Where a zone stops at a sheet whose
 neighbour was not evaluated, that straight edge is a sheet edge too and has no outline; the
-fill still ends there against the hatch. Where two sheets' landslide polygons do not quite
-meet, a hairline of ground can still show along the sheet edge in the wash.
+fill still ends there against the hatch. The two sheets drew their shared edge up to a few
+metres apart, which left a hairline of ground between the two fills; the pipeline stitches
+the two sides to one course (`stitch_seams`, sides up to 10 m apart), so the fill is
+unbroken across a sheet edge. Where the two sheets disagree about the zone itself (one maps
+a slope the other does not, as in the Santa Monica Mountains near 34.125, -118.426), the
+fill ends on the sheet line in a straight edge with no outline.
 
 **Liquefaction stipple** (`zone-liq-stipple`, above every zone fill, source layer `liq`): two
 dots per 12px tile, at (3, 3) and (9, 9), from `STIPPLE` in `era.js`, drawn at pixel ratio
@@ -443,12 +457,13 @@ each fill composited over what is under it at its current opacity.
 | fault zone (0.1) over a cell vs the bare cell, worst to best | 0.4 to 4.8, all four | 1.00 to 1.20:1 |
 | light stipple rim (0.8) on landslide yellow | 44.5 / 46.7 / 41.9 / 41.0 | 4.69:1 |
 | light liquefaction outline on landslide yellow | 21.7 / 21.0 / 17.5 / 12.2 | 1.47:1 |
-| landslide vs water | 16.1 / 15.7 / 16.5 / 10.4 | 1.34:1 |
-| liquefaction (0.3) on bare ground vs water | 5.5 / 2.4 / 0.2 / 6.3 | 1.03:1 |
+| landslide vs water | 23.1 / 22.0 / 23.8 / 18.7 | 1.80:1 |
+| liquefaction (0.3) on bare ground vs water | 10.3 / 6.2 / 8.9 / 11.5 | 1.31:1 |
+| water vs the lightest era / No year | 9.2 / 9.0 / 9.6 / 6.7; 3.6 / 3.8 / 3.5 / 3.0 | 1.26, 1.06:1 |
 | **Building zoom, over the ground** | | |
-| liquefaction tint `#e4c2dc` vs ground / park / water | 12.1 / 12.8 / 11.1 / 11.9; 10.6 / 10.8 / 8.8 / 9.9; 5.0 / 1.1 / 1.7 / 5.8 | 1.44, 1.34, 1.03:1 |
-| landslide wash `#f5ecac` vs ground / park / water | 9.1 / 9.5 / 8.8 / 4.3; 7.4 / 7.6 / 7.5 / 4.1; 14.2 / 13.6 / 14.6 / 11.3 | 1.07, 1.00, 1.38:1 |
-| fault zone tint `#dbdce1` vs ground / park / water | 6.6, 4.4, 6.1 (all four) | 1.22, 1.14, 1.21:1 |
+| liquefaction tint `#e4c2dc` vs ground / park / water | 12.1 / 12.8 / 11.1 / 11.9; 10.6 / 10.8 / 8.8 / 9.9; 11.3 / 8.1 / 10.5 / 12.3 | 1.44, 1.34, 1.39:1 |
+| landslide wash `#f5ecac` vs ground / park / water | 9.1 / 9.5 / 8.8 / 4.3; 7.4 / 7.6 / 7.5 / 4.1; 21.9 / 20.9 / 22.6 / 19.8 | 1.07, 1.00, 1.86:1 |
+| fault zone tint `#dbdce1` vs ground / park / water | 6.6, 4.4, 14.8 (all four within 0.5) | 1.22, 1.14, 1.63:1 |
 | fault zone band `#9fa0a9` vs ground / park / its own tint | 25.4, 22.9, 18.8 (all four) | 2.32, 2.16, 1.90:1 |
 | liquefaction tint vs landslide wash / fault tint; landslide wash vs fault tint | 14.7 / 14.5 / 13.4 / 8.9; 6.5 / 6.3 / 4.6 / 6.3; 9.8 / 9.6 / 9.8 / 5.5 | |
 | landslide over liquefaction `#f1dda4` vs landslide alone / liquefaction alone | 3.8 / 4.0 / 3.5 / 3.7; 12.0 / 11.8 / 11.1 / 5.5 | |
@@ -461,10 +476,12 @@ What the low pairs mean, and what carries them:
 - **Liquefaction over the middle eras** (1.4 protan, 3.2 deutan) and **the fault zone over any
   cell** (under 5) do not read as a tint. The liquefaction zone is carried there by its dots
   and its light outline, the fault zone by its cased dashed outline and its cased traces.
-- **Liquefaction vs water** (1.1 protan, 1.7 deutan, contrast 1.03:1) fails for a red-green
-  color-blind reader: as tints they are the same gray. The dots and the outline carry it;
-  water has neither. Darkening the water (`style/basemap.json`, `MAP.water`) would separate
-  them by lightness.
+- **Water vs No year** (3.6, all four): the water was darkened (2026-11-30, from `#c3c9d6`)
+  so it separates from the liquefaction tint by lightness under red-green color blindness
+  (it was 1.1 protan, 1.7 deutan), and that puts it near the gray of "No year". They meet
+  only along the shore at county zoom, where the water's hue and the coastline's shape
+  carry it, and the cells are gone by building zoom. No lighter water clears the
+  liquefaction tint and the bare ground at once.
 - **Landslide over liquefaction vs landslide alone** (3.8): the overlap is the landslide
   color by design; the liquefaction dots say it is in both zones.
 - **The landslide wash and the fault tint on the ground and the park** (4 to 10): pale on
@@ -731,7 +748,7 @@ in both.
 
 - One slot per building, in the order of `b`. Slot width `clamp(6px, available / N, 44px)`;
   bar = slot minus a gap of 2px (1px when the slot is under 10px). The row is left-aligned.
-- Bar height is linear in `h`: `max(3px, h / max(12, tallest h on the block) * 120px)`.
+- Bar height is linear in `h`: `max(3px, h / max(4, tallest h on the block) * 120px)`.
   Top corners 2px, square on the baseline. Fill is the era color, or `--era-none`.
   A building with no recorded height is a filled bar in its era color at the fixed short
   height of 3 m, like any other bar (no outline-only boxes).
@@ -932,7 +949,7 @@ round 2: `--map-select` (selection is an ink ring, MAP.select is gone from era.j
   --hatch: url("data:image/svg+xml,...") 0 0 / 8px 8px;  /* the map's 8px hatch tile, 1px --ink-3 at 0.8 */
 
   /* map colors, for reference; MapLibre reads them from era.js */
-  --map-water: #c3c9d6;
+  --map-water: #a3aec5;
   --map-park: #e4ece5;
   --map-road: #fdfdff;
   --map-context: #e6e7ee; /* every building off the open block (era.js MAP.context) */

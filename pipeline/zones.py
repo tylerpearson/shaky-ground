@@ -30,12 +30,17 @@ when unspecified; inf 1 when the trace is inferred or approximately located.
 Zone polygons are lightly simplified (Douglas-Peucker, ~1 m) for tiles only; flags use the
 raw polygons.
 
-liq-edge, slide-edge: the state releases liquefaction and landslide zones one 7.5' map sheet
-at a time, so a zone that crosses a sheet edge is two polygons, and stroking the rings draws
-the sheet edge straight through the zone. An edge layer is those rings (outer and holes,
-simplified) split wherever a segment is a seam (an axis-aligned segment on the sheet grid; see
-seam_axis()), one LineString per remaining run; a ring with no seam stays closed. The map
-draws each zone's outline from its edge layer and the fill from the polygons.
+Sheet seams (liq, slide): the state releases liquefaction and landslide zones one 7.5' map
+sheet at a time, so a zone that crosses a sheet edge is two polygons. A seam is a ring segment
+that is only a sheet edge (axis-aligned, on the sheet grid; see seam_axis()). Neighbouring
+sheets drew their shared edge a few metres apart, which leaves a hairline of map between the
+fills, so after simplification every seam is moved onto one shared course and both sides get
+the same vertices along it (SeamGrid); seam vertices move by half the sheets' disagreement
+at most.
+liq-edge, slide-edge: stroking the rings would draw the sheet edge straight through the zone.
+An edge layer is the stitched rings (outer and holes) split at their seam segments, one
+LineString per remaining run; a ring with no seam stays closed. The map draws each zone's
+outline from its edge layer and the fill from the polygons.
 
 Python API (for join.py):
     idx = zones.load_zone_index()          # ~4 s, ~190 MB; reads data/raw/zones
@@ -54,6 +59,7 @@ import math
 import sys
 import time
 from array import array
+from bisect import bisect_left, bisect_right
 from collections import defaultdict
 from pathlib import Path
 
@@ -93,7 +99,8 @@ SEAM_SLOPE = 0.005
 SEAM_MIN_M = 5.0
 SEAM_LON_BAND_M = (-92.5, -72.5)   # offset from the nominal meridian, metres east
 SEAM_LAT_BAND_M = (-5.0, 10.0)     # offset from the nominal parallel, metres north
-EDGE_LAYERS = ("liq", "slide")     # zone layers that also get a seam-free outline, "<name>-edge"
+SEAM_PAIR_M = 10.0                 # farthest apart two sheets' sides of a seam are stitched (SeamGrid)
+SEAM_LAYERS = ("liq", "slide")     # zone layers cut by sheet seams: stitched, plus a seam-free outline "<name>-edge"
 WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]  # counterclockwise
 
 LAYER_BITS = (("liq", config.LIQ), ("slide", config.SLIDE), ("ap", config.AP))
@@ -268,7 +275,7 @@ def zone_features(name, clip):
             yield {"type": "Feature", "properties": {"q": q} if q else {}, "geometry": simplify_polygon(g)}
 
 
-# ---------- zone outlines without sheet seams ----------
+# ---------- sheet seams: stitched fills, seam-free outlines ----------
 
 def grid_line(v, m_per_deg, band):
     """Index of the QUAD grid line whose seam band (metres from the nominal line) holds
@@ -299,18 +306,143 @@ def seam_axis(p, q):
     return None
 
 
-def seam_free_runs(ring):
-    """A closed ring split at its seams: the ring itself when it has none, else the runs
-    between seams (the run crossing the ring's start joined), each of at least 2 points."""
+def seam_lines(ring):
+    """Per segment of a closed ring: the (axis, grid line) of the sheet seam it lies on, or None."""
+    out = []
+    for p, q in zip(ring, ring[1:]):
+        axis = seam_axis(p, q)
+        out.append(axis and (axis, round((p[0] if axis == "lon" else p[1]) / QUAD)))
+    return out
+
+
+def _along_across(axis, pt):
+    return (pt[1], pt[0]) if axis == "lon" else (pt[0], pt[1])
+
+
+def _point(axis, along, across):
+    return [across, along] if axis == "lon" else [along, across]
+
+
+def _seam_segment(axis, p, q, zone_left):
+    """A seam segment as (t0, t1, a0, a1, low): along-axis ends t0 < t1, the across coordinate
+    at each, and whether the zone lies on the low side (west of a meridian, south of a
+    parallel). `zone_left`: the zone is on the left going from p to q."""
+    (t0, a0), (t1, a1) = _along_across(axis, p), _along_across(axis, q)
+    # Going north the left is west; going east the left is north.
+    low = zone_left == (t1 > t0) if axis == "lon" else zone_left != (t1 > t0)
+    return (t0, t1, a0, a1, low) if t0 < t1 else (t1, t0, a1, a0, low)
+
+
+def _zone_left(ring, hole):
+    """True when the zone lies left of a ring's direction of travel."""
+    return (signed_area(ring) > 0) != hole
+
+
+class SeamGrid:
+    """One shared course for each sheet seam, so the two sheets' fills meet exactly.
+
+    Neighbouring sheets digitised their common edge a few metres apart (4 m at Palos Verdes),
+    which leaves a hairline of map between the two fills. Every seam segment of a layer is
+    gathered by grid line, with the side of it its zone lies on. At every along-axis position
+    where any of them has a vertex (a knot), the closest pair of segments that face each other
+    across the line (a zone on the low side, one on the high side), no more than SEAM_PAIR_M
+    apart, both take the course midway between them there. Each paired segment is redrawn
+    through every knot where it is paired, so the two sides of a seam carry the same vertices
+    and the tiles meet edge to edge. A seam with a zone on one side only, and a stair step of a
+    zone's own edge that lies on the sheet line beside a seam, are not moved."""
+
+    def __init__(self, rings):
+        """`rings`: (ring, seam_lines(ring), zone_left) for every ring of the layer."""
+        segs = defaultdict(set)           # (axis, line) -> {segment}
+        for ring, lines, left in rings:
+            for i, key in enumerate(lines):
+                if key:
+                    segs[key].add(_seam_segment(key[0], ring[i], ring[i + 1], left))
+        self.course = defaultdict(dict)   # (key, segment) -> {knot: across} where paired
+        for key, ss in segs.items():
+            self._pair(key, sorted(ss))
+        self.knots = {k: sorted(c) for k, c in self.course.items()}
+
+    def _pair(self, key, segs):
+        knots = sorted({t for s in segs for t in s[:2]})
+        active, nxt = [], 0
+        for t in knots:
+            while nxt < len(segs) and segs[nxt][0] <= t:
+                active.append(segs[nxt])
+                nxt += 1
+            active = [s for s in active if s[1] >= t]
+            m_per_deg = M_PER_DEG if key[0] == "lat" else M_PER_DEG * math.cos(math.radians(t))
+            at = [(s[2] + (s[3] - s[2]) * (t - s[0]) / (s[1] - s[0]), s) for s in active]
+            pairs = [(abs(al - ah), (al + ah) / 2, sl, sh)
+                     for al, sl in at if sl[4] for ah, sh in at if not sh[4]]
+            if pairs:
+                gap, mid, sl, sh = min(pairs)
+                if gap * m_per_deg <= SEAM_PAIR_M:
+                    self.course[(key, sl)][t] = self.course[(key, sh)][t] = mid
+
+    def stitch(self, ring, lines, left):
+        """`ring` with each paired seam segment on its shared course through every knot where
+        it is paired, and the ring's per-segment seam flags."""
+        n = len(lines)
+        segs = [key and (key, _seam_segment(key[0], ring[i], ring[i + 1], left)) for i, key in enumerate(lines)]
+        pts = [list(p) for p in ring[:n]]
+        for i, ks in enumerate(segs):
+            course = ks and self.course.get(ks)
+            if course:
+                across = 0 if ks[0][0] == "lon" else 1
+                for j in (i, (i + 1) % n):
+                    t = ring[j][1 - across]
+                    if t in course:
+                        pts[j][across] = course[t]
+        out, flags = [], []
+        for i, ks in enumerate(segs):
+            out.append(pts[i])
+            if ks:
+                (axis, _), (t0, t1, *_rest) = ks
+                knots = self.knots.get(ks, [])
+                between = knots[bisect_right(knots, t0):bisect_left(knots, t1)]
+                if _along_across(axis, ring[i])[0] > _along_across(axis, ring[i + 1])[0]:
+                    between.reverse()
+                out += [_point(axis, t, self.course[ks][t]) for t in between]
+                flags += [True] * (len(between) + 1)
+            else:
+                flags.append(False)
+        out.append(pts[0])
+        return out, flags
+
+
+def stitch_seams(features):
+    """Zone polygon Features with their sheet seams stitched (SeamGrid), each with its
+    per-ring seam flags: a list of (feature, [[flag per segment] per ring] per polygon)."""
+    features = list(features)
+    rings = [[[(r, seam_lines(r), _zone_left(r, i > 0)) for i, r in enumerate(poly)]
+              for poly in geo.rings_of(f["geometry"])] for f in features]
+    grid = SeamGrid(r for fr in rings for pr in fr for r in pr)
+    out = []
+    for f, fr in zip(features, rings):
+        polys, flags = [], []
+        for pr in fr:
+            stitched = [grid.stitch(*r) for r in pr]
+            polys.append([r for r, _ in stitched])
+            flags.append([s for _, s in stitched])
+        geom = ({"type": "Polygon", "coordinates": polys[0]} if len(polys) == 1
+                else {"type": "MultiPolygon", "coordinates": polys})
+        out.append(({**f, "geometry": geom}, flags))
+    return out
+
+
+def seam_free_runs(ring, seams):
+    """A closed ring split at its seam segments (`seams`: one flag per segment): the ring
+    itself when it has none, else the runs between seams (the run crossing the ring's start
+    joined), each of at least 2 points."""
     nseg = len(ring) - 1
-    seams = sorted(i for i in range(nseg) if seam_axis(ring[i], ring[i + 1]))
-    is_seam = set(seams)
-    if not seams:
+    first = next((i for i in range(nseg) if seams[i]), None)
+    if first is None:
         return [ring]
     runs, cur = [], []
     for k in range(1, nseg + 1):        # start just after a seam, so no run wraps
-        i = (seams[0] + k) % nseg
-        if i in is_seam:
+        i = (first + k) % nseg
+        if seams[i]:
             if len(cur) >= 2:
                 runs.append(cur)
             cur = []
@@ -322,13 +454,13 @@ def seam_free_runs(ring):
     return runs
 
 
-def edge_features(polygons):
-    """The outline of zone polygon Features without their sheet seams: one LineString
-    Feature per seam-free run, no props."""
-    for f in polygons:
-        for poly in geo.rings_of(f["geometry"]):
-            for ring in poly:
-                for run in seam_free_runs(ring):
+def edge_features(seamed):
+    """The outline of stitch_seams() output without its sheet seams: one LineString Feature
+    per seam-free run, no props."""
+    for f, flags in seamed:
+        for poly, pflags in zip(geo.rings_of(f["geometry"]), flags):
+            for ring, seams in zip(poly, pflags):
+                for run in seam_free_runs(ring, seams):
                     yield {"type": "Feature", "properties": {},
                            "geometry": {"type": "LineString", "coordinates": run}}
 
@@ -481,9 +613,11 @@ def write_outside():
 def main(clip=config.COUNTY_BBOX):
     layers = []
     for name, _ in LAYER_BITS:
-        layers.append((name, zone_features(name, clip)))
-        if name in EDGE_LAYERS:
-            layers.append((f"{name}-edge", edge_features(zone_features(name, clip))))
+        if name in SEAM_LAYERS:
+            seamed = stitch_seams(zone_features(name, clip))
+            layers += [(name, (f for f, _ in seamed)), (f"{name}-edge", edge_features(seamed))]
+        else:
+            layers.append((name, zone_features(name, clip)))
     layers += [("faults", fault_features(clip)), ("noeval", noeval_features(clip))]
     for name, feats in layers:
         t = time.time()

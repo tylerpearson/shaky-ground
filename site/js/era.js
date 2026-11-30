@@ -52,7 +52,7 @@ export const STIPPLE = Object.freeze({
 // Colors MapLibre paint needs that are not eras or zones.
 export const MAP = Object.freeze({
   ground: "#f1f2f6",
-  water: "#c3c9d6",
+  water: "#a3aec5",
   park: "#e4ece5",
   road: "#fdfdff",
   ink: "#131426",

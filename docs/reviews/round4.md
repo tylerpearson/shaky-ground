@@ -84,16 +84,18 @@ Served with `tools/serve.py` on port 5420; gstack headless browser at device pix
 
 ### Still open
 
-- **Fault zone fill at building zoom is subtle.** A gray fill, a dashed edge and thin traces. It is visible, but it is the quietest of the three.
+Round 5 closed the items marked below; its own list is in `docs/reviews/round5.md`.
+
+- **Fault zone fill at building zoom is subtle.** A gray fill, a dashed edge and thin traces. It is visible, but it is the quietest of the three. (Round 5, B: a band inside the edge.)
 - **The "Not evaluated" swatch in the key is faint**, fainter than the hatch on the map.
-- **Desktop credits stay open for about 6 seconds after load** (round 3's decision). On the phone they start folded.
+- **Desktop credits stay open for about 6 seconds after load** (round 3's decision). On the phone they start folded. (Closed in round 5, K.)
 - **A link with both `map=` and `block=` re-frames the camera slightly** when the block opens.
-- **By address leaves blank space above short bars.** The height scale has a 12 m floor, so a block of one-story houses fills the bottom of the strip only.
-- **Northridge, last frame.** A few late aftershocks are still mid-life when the run ends and are brighter than the mainshock's residue.
-- **Back returns to Northridge at its resting time**, not the moment the reader left it. Playing does not write the time to history.
-- **Back after a zone toggle on a fresh page leaves the page**, because zone, time and camera writes replace the history entry.
-- **On the desktop, Tab reaches the key after the whole rail.**
-- **Reduced motion was not checked in a browser.** The browser used cannot emulate it; no reduced-motion code changed.
+- **By address leaves blank space above short bars.** The height scale has a 12 m floor, so a block of one-story houses fills the bottom of the strip only. (Closed in round 5, H.)
+- **Northridge, last frame.** A few late aftershocks are still mid-life when the run ends and are brighter than the mainshock's residue. (Closed in round 5, F.)
+- **Back returns to Northridge at its resting time**, not the moment the reader left it. Playing does not write the time to history. (Closed in round 5, E.)
+- **Back after a zone toggle on a fresh page leaves the page**, because zone, time and camera writes replace the history entry. (Closed in round 5, E.)
+- **On the desktop, Tab reaches the key after the whole rail.** (Closed in round 5, L.)
+- **Reduced motion was not checked in a browser.** The browser used cannot emulate it; no reduced-motion code changed. (Checked in round 5, G.)
 - **No real phone.** All phone checks are a headless browser at phone sizes. The owner's own phone is the check that found this round's issues.
-- **No pipeline tests exist**, so the `liq-edge` step is covered only by its own self-check (0 written segments still match the seam rule).
-- Carried from round 3 and unchanged: the By era tooltip is pointer-only; contour lines pass under buildings at z14 and closer; frame rates are from a headless browser only.
+- **No pipeline tests exist**, so the `liq-edge` step is covered only by its own self-check (0 written segments still match the seam rule). (Closed in round 5, D.)
+- Carried from round 3 and unchanged: the By era tooltip is pointer-only (closed in round 5, I); contour lines pass under buildings at z14 and closer; frame rates are from a headless browser only.

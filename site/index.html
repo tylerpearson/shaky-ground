@@ -41,9 +41,6 @@
         aria-label="Address" role="combobox" aria-autocomplete="list" aria-controls="q-list" aria-expanded="false" />
       <ul id="q-list" role="listbox" aria-label="Addresses" hidden></ul>
     </div>
-    <div class="rail-body" id="rail-body">
-      <p id="load-failed" hidden>The page did not load.<a href="" onclick="location.reload(); return false">Reload</a></p>
-    </div>
   </aside>
 
   <main class="stage" id="stage">
@@ -55,6 +52,10 @@
     </div>
     <section class="drawer" id="drawer" aria-label="Block" inert></section>
   </main>
+
+  <section class="rail-body" id="rail-body" aria-label="Los Angeles County">
+    <p id="load-failed" hidden>The page did not load.<a href="" onclick="location.reload(); return false">Reload</a></p>
+  </section>
 
   <section class="band" id="band" aria-label="Earthquakes, 1981 to 2025"></section>
 </body>

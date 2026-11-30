@@ -119,7 +119,7 @@
         ]
       ],
       "paint": {
-        "fill-color": "#c3c9d6"
+        "fill-color": "#a3aec5"
       }
     },
     {
@@ -140,7 +140,7 @@
         false
       ],
       "paint": {
-        "line-color": "#c3c9d6",
+        "line-color": "#a3aec5",
         "line-width": [
           "interpolate",
           [

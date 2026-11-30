@@ -188,9 +188,11 @@ Rules:
 - Zone switches: `showZones(gl, zones)` (zones.js) sets the visibility of each switched
   zone's fill and outline and the layers that go with it: `liq` also `zone-liq-stipple`;
   `ap` also `zone-ap-casing`, `faults-casing`, `faults` and `faults-inferred`. The hatch has
-  no switch. The liquefaction outline (`zone-liq-line`) is drawn from the `liq-edge` source
-  layer (the `liq` rings without the state's map-sheet seams, docs/architecture.md), the
-  fill and stipple from `liq`; zones.js keeps that mapping in `LINE_LAYER`. `zone-ap-casing`
+  no switch. The liquefaction and landslide outlines (`zone-liq-line`, `zone-slide-line`) are
+  drawn from the `liq-edge` and `slide-edge` source layers (the `liq` and `slide` rings
+  without the state's map-sheet seams, docs/architecture.md; `slide-edge` is in the z13
+  tiles only, and its outline starts at z14.6), the fills and the stipple from `liq` and
+  `slide`; zones.js keeps that mapping in `LINE_LAYER`. `zone-ap-casing`
   and `faults-casing` are ground-colored lines under the dashed outline and the traces, so
   they read over the dark era cells.
 - Shaking contours: `addShakingLayers(gl, { url, beforeLabels, before })` (shaking.js) adds
@@ -214,7 +216,7 @@ Layer ids, bottom to top, for reference: `background`, `park`, `hillshade`, `cel
 `shaking-casing`, `shaking-line`, street-name labels, `buildings`, `buildings-block`,
 `shaking-label`, `quakes-glow`, `quakes`, place labels. Sources:
 `buildings` (regional://, layer `buildings`), `cells`, `zones` (layers `liq`, `liq-edge`,
-`slide`, `ap`, `noeval`, `faults`), `outside` (GeoJSON),
+`slide`, `slide-edge`, `ap`, `noeval`, `faults`), `outside` (GeoJSON),
 `shaking` (GeoJSON), `quakes` (GeoJSON). Every building is drawn by exactly one of the two
 building layers (on the open block, or the rest); the rings are not a layer.
 
@@ -329,6 +331,9 @@ export function initSearch({ input, list, onPick, data })   // -> { show(text | 
 - `show(text)` puts the selected building's address in the field in the block title's
   format, `1245 W 7th St, Los Angeles 90731` (selections made elsewhere, such as a map
   pick); `show(null)` empties it.
+- Matching: a typed house number finds that number on the street with or without a
+  direction (`200 main st` lists `200 N Main St, Los Angeles` and `200 Main St, El Segundo`);
+  only when the number is nowhere on the street are the street's other numbers listed.
 - Ranking: with a house number typed, that number first, then the nearest numbers on the
   street; each number in the larger place first (footprints in `meta.byCity`, so the City
   of Los Angeles before Pomona; a mailing name that is no incorporated place counts as
@@ -365,16 +370,16 @@ export function renderRail(root, meta, milestones)
 
 | Selector | Owner | Notes |
 |---|---|---|
-| `#rail` | shell | The rail column. `display: contents` on the phone. |
+| `#rail` | shell | The rail head: title and search. First in the DOM. `display: contents` on the phone. |
 | `.title` | shell | `SHAKY / GROUND`. |
 | `#search` > `#q`, `#q-list` | shell markup, search agent behavior | |
-| `#rail-body` | rail agent | Empty at load. |
 | `#stage` | shell | The map column. `display: contents` on the phone. |
 | `#map` | shell | MapLibre container. |
 | `#map-ramp` | shell (key.js) | Compact era ramp on the map, phone only. |
 | `#map-tip` | shell (tip.js) | Map tooltip. |
 | `#key` | shell (key.js) | Before the map frame in `#stage`, so Tab reaches it before the map. Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated, and the `What these mean` disclosure with each zone's definition). Top left of the stage on desktop; on the phone the `Hazard zones` group only, directly above the map. |
 | `#drawer` | shell frame, block agent content | Only through `drawer.open` / `drawer.close`. |
+| `#rail-body` | rail agent | Empty at load. A sibling of `#rail` after `#stage` (a `section` labelled "Los Angeles County"), so Tab reaches the key and the map before the rail's charts. On desktop it sits under the rail head in the left column and scrolls; `display: contents` on the phone. |
 | `#band` | replay agent | Empty at load. |
 
 ## CSS ownership
@@ -459,7 +464,8 @@ fires.
 ## Without WebGL
 
 `main.js` catches a map that cannot start, writes one sentence in `#map`, sets
-`body[data-nomap]` and renders only the rail.
+`body[data-nomap]` and renders only the rail. On the phone the map frame is then as tall
+as that sentence.
 
 When the first data (meta, the search index, the milestones) fails to load, `main.js` sets
 `body[data-nodata]` and writes one sentence and a Reload button in `#rail-body`. `initReplay`, `initSearch` and `initBlock`

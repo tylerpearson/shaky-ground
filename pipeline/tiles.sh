@@ -47,8 +47,9 @@ BUILDING_DETAIL=(--full-detail=11 --low-detail=10)
 # Zones: z13's tile grid (~1 m) already matches zones.py's ~1 m simplification, so z13 holds
 # full detail and MapLibre overzooms it. Below z13 polygons are simplified to about a screen
 # pixel, and polygons smaller than a pixel merge into pixel marks (tippecanoe's tiny-polygon
-# reduction); features are still never dropped.
-ZONE_DETAIL=(--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms)
+# reduction); features are still never dropped. zones.py gives the two sheets' polygons along
+# a seam the same vertices, and shared borders are simplified alike so they still meet.
+ZONE_DETAIL=(--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms --detect-shared-borders)
 # The map strokes the landslide outline only from z14.6, out of z13 tiles, so slide-edge (as
 # large as the landslide polygons) is kept out of the lower zooms.
 ZONE_FILTER='{"slide-edge": [">=", "$zoom", 13]}'
