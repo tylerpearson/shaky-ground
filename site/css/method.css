@@ -38,13 +38,18 @@ body.method {
 .method-figures dd { margin: 0; text-align: right; font-weight: 600; }
 /* A row counted inside the row above it: indented label, same hairline. */
 .method-figures .method-sub dt { padding-left: var(--s-4); }
-/* A row that sums named statuses: the parts sit under the label, so nothing is hidden. */
-.method-status dt span { display: block; margin-top: var(--s-1); font-size: var(--t-12); color: var(--ink-3); }
+
+/* Milestones: the year on the left, what happened and what followed beside it. */
+.method-events { margin: var(--s-4) 0; }
+.method-events div { display: grid; grid-template-columns: 3em minmax(0, 1fr); gap: var(--s-3); padding: var(--s-2) 0; border-top: 1px solid var(--rule); scroll-margin-top: var(--s-5); }
+.method-events div:last-child { border-bottom: 1px solid var(--rule); }
+.method-events dt, .method-events b { font-weight: 600; }
+.method-events dd { margin: 0; text-wrap: pretty; }
 
 .method-eras { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0 0 var(--s-4); padding: 0; list-style: none; }
 .method-eras li { display: flex; align-items: center; gap: var(--s-2); margin: 0; }
 
-.method-body ul.method-links, .method-body ul.method-sources { padding: 0; list-style: none; }
+.method-body ul.method-sources { padding: 0; list-style: none; }
 .method-sources > li { margin: 0; padding: var(--s-3) 0; border-top: 1px solid var(--rule); }
 .method-sources h3 { margin-top: 0; }
 .method-cite { font-weight: 600; }
