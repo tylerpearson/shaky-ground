@@ -144,6 +144,8 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 .maplibregl-ctrl-attrib { font-size: var(--t-11); }
 .maplibregl-ctrl-attrib.maplibregl-compact { border-radius: var(--radius); background: var(--ground); color: var(--ink-2); }
 .maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--raised); }
+/* Above the open drawer (drawer.js sets --drawer-covers; 0 on the phone), so the credits stay reachable. */
+.maplibregl-ctrl-bottom-right { bottom: var(--drawer-covers, 0px); transition: bottom var(--t-move) var(--ease); }
 .maplibregl-cooperative-gesture-screen { font: 600 var(--t-16) / 1.3 var(--font); }
 
 /* ---------- key ---------- */
@@ -259,5 +261,5 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .drawer, .zone-switch { transition: none; }
+  .drawer, .zone-switch, .maplibregl-ctrl-bottom-right { transition: none; }
 }

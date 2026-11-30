@@ -8,7 +8,10 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // frame: the map's frame. On the phone, opening scrolls it to the top of the viewport, so
 // the map and the drawer under it are seen together.
 export function createDrawer(el, { frame = null } = {}) {
-  return {
+  // The same number as covers, as --drawer-covers on the stage, so app.css can keep
+  // MapLibre's bottom-right controls (the credits) above the open drawer.
+  const publish = () => el.parentElement.style.setProperty("--drawer-covers", `${drawer.covers}px`);
+  const drawer = {
     el,
     get isOpen() {
       return "open" in el.dataset;
@@ -28,6 +31,7 @@ export function createDrawer(el, { frame = null } = {}) {
       el.inert = false;
       el.dataset.open = "";
       document.body.dataset.drawer = view;
+      publish();
       if (phone.matches && frame) frame.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
     },
     // The content stays in place while the frame slides away.
@@ -35,6 +39,11 @@ export function createDrawer(el, { frame = null } = {}) {
       delete el.dataset.open;
       delete document.body.dataset.drawer;
       el.inert = true;
+      publish();
     },
   };
+  // Its height follows its content and the window.
+  new ResizeObserver(publish).observe(el);
+  phone.addEventListener("change", publish);
+  return drawer;
 }

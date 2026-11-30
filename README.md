@@ -23,7 +23,7 @@ For a quick dev run, pass a box to `join.py` (the later steps follow it):
 `python3 -I pipeline/join.py --limit-bbox=-118.24,34.12,-118.19,34.16`.
 
 Parcels and the assessor roll are read from `~/projects/la-city-map/data/raw/county.sqlite`
-(`pipeline/config.py`). `tiles.sh` needs `tippecanoe` and `pmtiles` on the path and fails
+(`pipeline/config.py`). `tiles.sh` needs `tippecanoe` and `pmtiles` (with the `edit` subcommand) on the path and fails
 when an archive reaches 90 MB or `site/` reaches 1 GB. `docs/architecture.md` describes every
 output file.
 
@@ -34,3 +34,21 @@ python3 tools/serve.py
 ```
 
 Then open http://localhost:5174.
+
+## Deploy
+
+`.github/workflows/pages.yml` publishes `site/` to GitHub Pages. Once, in the repository
+settings, set Pages > Build and deployment > Source to "GitHub Actions".
+
+`site/data/` is not in `main`. After every data build, publish it:
+
+```bash
+tools/publish_data.sh [remote]   # remote defaults to origin
+```
+
+This replaces the orphan branch `site-data` on the remote with a single commit of `site/data/`
+by force-push, and fails when a file is over 100 MB or `site/` is over 1 GB.
+
+The workflow runs on every push to `main` and checks `site-data` out into `site/data/`. After a
+data-only publish, run it by hand with `gh workflow run pages.yml`. It fails until `site-data`
+exists on the remote.

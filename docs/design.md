@@ -60,7 +60,9 @@ cream.
 - Rail: `--rail-w` 384px (320px from 821px to 1099px), padding 16px, `overflow-y: auto`,
   background `--ground`, a 1px `--rule` line on its right edge.
 - Stage: the map fills it. The key sits top left, 12px from the edges. MapLibre's zoom
-  control, with the compass, sits top right; the attribution is compact, bottom right.
+  control, with the compass, sits top right; the attribution is compact, bottom right:
+  open at load, folded after a few seconds or on the first drag, and lifted above the
+  drawer while one is open.
 - Block panel: a drawer anchored to the bottom of the stage, full stage width, background
   `--ground`, 1px `--ink` line on top, no radius, shadow `--shadow`. Its height follows its
   content up to 62% of the stage, and it scrolls inside past that. It rises from the band
@@ -565,6 +567,8 @@ in both.
 - The selected building's bar keeps its era color and wears a 2px `--ink` outline.
 - Phone: the street strip scrolls sideways inside the panel, with 28px slots, instead of
   squeezing the row to the screen.
+- An edge of the street strip with more buildings past it fades over 20px; an edge at its
+  limit does not.
 - Under the lanes: the first house number at the left end and the last at the right, 11px
   tabular `--ink-2`. No other number labels.
 

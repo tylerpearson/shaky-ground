@@ -19,6 +19,8 @@ const NO_HEIGHT_M = 3; // a building with no height is drawn this tall, in outli
 const YEAR_STACK = 96; // px: the tallest year bar
 const YEAR_UNIT = 16; // px per building, at most
 const YEAR_MIN = 6; // px: the shortest year bar
+const EDGE_FADE = 20; // px: the street strip's fade at an edge it can scroll past (.slots, block.css)
+const OUTLINE_REACH = 3; // px: the selected bar's outline past its slot (2px, 1px out)
 const LANES = ZONES.filter((zone) => zone.key !== "ne"); // liquefaction, landslide, fault zone
 const NOEVAL = ZONES.find((zone) => zone.key === "ne").bit;
 const RETROFITS_HREF = "method.html#retrofits";
@@ -229,14 +231,25 @@ function streetStrip(buildings, { point, leave, follow, onPick }) {
     slots.forEach((slot, j) => slot.setAttribute("tabindex", j === i ? "0" : "-1"));
     scrollTo(slots[i]);
   };
-  // Brings a slot into the row's view by scrolling the row alone, never the page.
+  // Brings a slot into the row's view by scrolling the row alone, never the page, and clear
+  // of the edge fade with its outline.
   const scrollTo = (slot) => {
-    const pad = 8;
+    const pad = EDGE_FADE + OUTLINE_REACH;
     const left = slot.offsetLeft;
     const right = left + slot.offsetWidth;
     if (left < row.scrollLeft + pad) row.scrollLeft = Math.max(0, left - pad);
     else if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
   };
+  // Marks the sides the row can still scroll toward (data-more), which block.css fades.
+  const markMore = () => {
+    const start = row.scrollLeft > 1;
+    const end = row.scrollLeft < row.scrollWidth - row.clientWidth - 1;
+    const more = start && end ? "both" : start ? "start" : end ? "end" : null;
+    if (more) row.dataset.more = more;
+    else delete row.dataset.more;
+  };
+  row.addEventListener("scroll", markMore, { passive: true });
+  new ResizeObserver(markMore).observe(row);
 
   // The three lanes named once, in a gutter that stays put while the row scrolls.
   const names = h("div", { class: "lane-names", "aria-hidden": "true" },

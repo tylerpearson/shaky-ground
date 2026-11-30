@@ -24,6 +24,9 @@ const BUILDINGS = "buildings"; // source id, and its source layer
 const BLOCK = "buildings-block";
 const BUILDING_LAYERS = [BUILDINGS, BLOCK];
 const CELLS = "cells";
+// Both sources: the cells are built from the same footprints and years, and carry the
+// credit at the zooms where no building is drawn (MapLibre lists identical strings once).
+const BUILDINGS_CREDIT = "Buildings: LA County Building Outlines (2020), LA County Assessor";
 const QUAKES = "quakes";
 export const BUILDING_ZOOM = 14; // buildings rise from here; cells fade out across it
 const WARM_FROM = BUILDING_ZOOM - 2;
@@ -61,7 +64,7 @@ export function createMapView(container, { tiles, camera, covered = () => ({}) }
     addLayers(gl, tiles, quakes);
     fitToScreen(gl);
     phone.addEventListener("change", () => fitToScreen(gl));
-    foldAttribution(gl);
+    foldAttributionLater(gl);
     watchPointer(gl, events, cam.flyTo);
     if (drawn) paint(drawn, null);
     resolve();
@@ -270,9 +273,8 @@ const drawnHeight = (h, zoom) => h * Math.min(1, Math.max(0, (zoom - BUILDING_ZO
 const NO_BLOCK = ["==", ["get", "blk"], ""]; // matches no building
 
 function addLayers(gl, tiles, quakes) {
-  gl.addSource(CELLS, { type: "vector", url: pmtilesSource(tiles.cellsUrl) });
-  gl.addSource(BUILDINGS, { type: "vector", url: regionalSource(BUILDINGS, tiles.buildingsDir),
-    attribution: "Buildings: LA County Building Outlines (2020), LA County Assessor" });
+  gl.addSource(CELLS, { type: "vector", url: pmtilesSource(tiles.cellsUrl), attribution: BUILDINGS_CREDIT });
+  gl.addSource(BUILDINGS, { type: "vector", url: regionalSource(BUILDINGS, tiles.buildingsDir), attribution: BUILDINGS_CREDIT });
   warmBuildingsNear(gl);
 
   // No outline and no antialiased edge: cells meet edge to edge. Under the water, so the
@@ -413,11 +415,16 @@ function createQuakeMarks(gl) {
 
 // ---------------------------------------------------------------------------- screen
 
-// Compact attribution opens expanded; fold it to its (i) button as soon as it has content.
-function foldAttribution(gl) {
-  const fold = () => gl.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show");
-  fold();
-  gl.once("idle", fold);
+// The credits must be seen at load (OpenStreetMap's terms), so the compact control stays
+// open until the first drag (MapLibre folds it then) or FOLD_AFTER, whichever comes first;
+// on phones a one-finger drag never pans, and the open box would cover the key. A reader
+// who has used the (i) button before then keeps what they chose.
+const FOLD_AFTER = 6000; // ms after load
+function foldAttributionLater(gl) {
+  const attrib = gl.getContainer().querySelector(".maplibregl-ctrl-attrib");
+  if (!attrib) return;
+  const timer = setTimeout(() => attrib.classList.remove("maplibregl-compact-show"), FOLD_AFTER);
+  attrib.addEventListener("click", () => clearTimeout(timer), { once: true });
 }
 
 // Phones pinch to zoom and pan with two fingers, so one finger scrolls the page past the

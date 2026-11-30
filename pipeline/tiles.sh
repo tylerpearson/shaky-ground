@@ -10,7 +10,9 @@
 #   site/data/zones.pmtiles              z8-13 layers liq, slide, ap, noeval, faults; the map
 #                                        overzooms z13 (full detail) beyond it
 #                                        (skipped, with a warning, when data/build/zones is missing)
-# Every archive must stay under 90 MB and site/ under 1 GB. Needs tippecanoe and pmtiles.
+# Every archive's metadata is then stripped of local paths (pipeline/tile_metadata.py).
+# Every archive must stay under 90 MB and site/ under 1 GB. Needs tippecanoe and pmtiles
+# (with the `edit` subcommand).
 # Usage: pipeline/tiles.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -85,6 +87,11 @@ for src in "$TMP"/regions/*.mbtiles; do
   check_size "$dest"
 done
 mv "$TMP/regions/index.json" "$OUT/buildings/index.json"
+
+# tippecanoe records its command line and paths in the metadata; nothing published should carry them.
+archives=("$OUT/cells.pmtiles" "$OUT"/buildings/*.pmtiles)
+[[ -f "$OUT/zones.pmtiles" ]] && archives+=("$OUT/zones.pmtiles")
+python3 -I pipeline/tile_metadata.py "${archives[@]}"
 
 total=$(du -sk site | cut -f1)
 if (( total * 1024 >= MAX_SITE_BYTES )); then

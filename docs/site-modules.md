@@ -270,6 +270,9 @@ export function close()
                                         // (0 on the phone); read it after the content is in
   ```
 
+  The drawer publishes the same number as `--drawer-covers` (px) on the stage; app.css uses it
+  to keep MapLibre's bottom-right controls (the credits) above the drawer.
+
   The drawer is as tall as its content, up to 62% of the stage (there is no `--panel-h` or
   `--card-h`), and scrolls inside past that. `drawer.open` handles the slide, `inert`, the
   phone scroll-into-view and the region label. The close button is part of your content; it calls `close()`. `drawer.open` does

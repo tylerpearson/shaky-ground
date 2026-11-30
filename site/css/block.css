@@ -98,6 +98,14 @@ button.receipt-addr:hover { text-decoration-color: currentColor; }
   position: relative; display: flex; align-items: flex-start; padding-inline: 3px;
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
 }
+/* An edge the row can scroll past (data-more, blockview.js) fades over 20px, under one phone
+   slot, so no bar loses its era color; the 20px is EDGE_FADE in blockview.js. */
+.slots[data-more] {
+  --fade-start: 0px; --fade-end: 0px;
+  mask-image: linear-gradient(to right, transparent, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent);
+}
+.slots[data-more="start"], .slots[data-more="both"] { --fade-start: 20px; }
+.slots[data-more="end"], .slots[data-more="both"] { --fade-end: 20px; }
 .slot {
   --gap: clamp(1px, calc((100% - 9.99px) * 1000), 2px); /* 2px, or 1px once a slot is under 10px */
   position: relative; display: flex; flex: none; flex-direction: column;

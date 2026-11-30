@@ -29,7 +29,7 @@ of meters to cancellation on building-sized rings).
 | `join.py` (+`stores.py`, `roll.py`) | buildings store, parcel store, zones, retrofits | `data/build/buildings.ndjson`, `data/build/join.json` (counts, match kinds, timings) |
 | `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json`, `data/raw/retrofits.meta.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner, `join.retroParcels` ≠ `meta.retro.buildings`, or the `byCity` `n` sum plus `join.noJurisdiction` ≠ `meta.buildings` |
 | `spike.py` | every source | stdout: row counts, fields, HEIGHT unit check, one joined Eagle Rock building |
-| `tiles.sh` (+`split_tiles.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles` |
+| `tiles.sh` (+`split_tiles.py`, `tile_metadata.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles`; metadata stripped of local paths (below) |
 
 Cached downloads (`quakes.py`, `shakemap.py`) go through `download.py`
 (`download(url, dest, refresh, offline)`: atomic, cached, one generic User-Agent).
@@ -268,7 +268,9 @@ Building tiles leave out `a` and use a coarser coordinate grid than tippecanoe's
 a screen pixel); at the default, central LA (`175-408`) was 103 MB. The two central archives
 are ~84 MB, so the next lever, if the data grows, is dropping `addr` from the tiles (−10%) and
 reading it from the block file. `tiles.sh` fails rather than ship an archive ≥ 90 MB or a
-`site/` ≥ 1 GB. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms`,
+`site/` ≥ 1 GB. It also strips tippecanoe's recorded command line and path-based
+name/description from every archive (`pipeline/tile_metadata.py`) and fails if a local path
+remains. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms`,
 drop rate 1, no feature limit) never drop a feature, but below z13 polygons are simplified to
 about a screen pixel and polygons smaller than a pixel merge into pixel marks (tippecanoe's
 tiny-polygon reduction). z13 (a tile unit is about 1 m, the precision `zones.py` simplifies
