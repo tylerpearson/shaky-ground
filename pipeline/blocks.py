@@ -17,11 +17,11 @@ def flags_of(props):
 
 
 def row(feat):
-    """[id, addr, yb|null, era|null, h|null, flags, rt|0, lon, lat]"""
+    """[id, addr, yb|null, era|null, h|null, flags, rt|0, lon, lat, ry|0]"""
     p, x = feat["properties"], feat["x"]
     lon, lat = x["c"]
     return [feat["id"], p["addr"], p.get("yb"), p.get("era"), p.get("h"), flags_of(p),
-            p.get("rt", 0), lon, lat]
+            p.get("rt", 0), lon, lat, p.get("ry", 0)]
 
 
 class Faces:

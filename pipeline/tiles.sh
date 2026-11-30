@@ -6,8 +6,9 @@
 #                                        prop is left out of the tiles
 #   site/data/buildings/index.json       which regional archives exist
 #   site/data/cells.pmtiles              z8-13 grid cells, layer "cells" (each cell carries its
-#                                        own zoom range: ~1 km at z8-10, ~250 m at z11-13)
-#   site/data/zones.pmtiles              z8-16 layers liq, slide, ap, noeval, faults
+#                                        own zoom range: ~1 km at z8-9, ~250 m at z10-13)
+#   site/data/zones.pmtiles              z8-13 layers liq, slide, ap, noeval, faults; the map
+#                                        overzooms z13 (full detail) beyond it
 #                                        (skipped, with a warning, when data/build/zones is missing)
 # Every archive must stay under 90 MB and site/ under 1 GB. Needs tippecanoe and pmtiles.
 # Usage: pipeline/tiles.sh
@@ -32,6 +33,12 @@ KEEP_ALL=(--temporary-directory="$TMP" --drop-rate=1 --no-feature-limit --no-til
 # footprints) at 103 MB; this brings it to ~84 MB.
 BUILDING_DETAIL=(--full-detail=11 --low-detail=10)
 
+# Zones: z13's tile grid (~1 m) already matches zones.py's ~1 m simplification, so z13 holds
+# full detail and MapLibre overzooms it. Below z13 polygons are simplified to about a screen
+# pixel, and polygons smaller than a pixel merge into pixel marks (tippecanoe's tiny-polygon
+# reduction); features are still never dropped.
+ZONE_DETAIL=(--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms)
+
 size_of() { stat -f %z "$1" 2>/dev/null || stat -c %s "$1"; }
 check_size() {
   local size; size=$(size_of "$1")
@@ -54,7 +61,7 @@ if [[ -d "$BUILD/zones" ]]; then
     layers+=(--named-layer="$name:$BUILD/zones/$name.ndjson")
   done
   tippecanoe --output="$OUT/zones.pmtiles" --force --quiet --read-parallel \
-    --minimum-zoom=8 --maximum-zoom=16 "${KEEP_ALL[@]}" "${layers[@]}"
+    --minimum-zoom=8 "${ZONE_DETAIL[@]}" "${KEEP_ALL[@]}" "${layers[@]}"
   check_size "$OUT/zones.pmtiles"
 else
   echo "warning: $BUILD/zones missing (run pipeline/zones.py); zones.pmtiles skipped" >&2

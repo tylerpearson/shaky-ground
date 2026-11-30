@@ -74,17 +74,46 @@ export function formatHash(state, defaults = {}) {
   return parts.length ? `#${parts.join("&")}` : "";
 }
 
-// Keeps the address bar in step with the store, without adding history entries.
+// A change that should get its own history entry, so Back undoes it: a different block,
+// or a different card (a building with no block). Camera, zones, time and picks inside the
+// open block only update the current entry.
+const navigates = (state, prev) =>
+  changed(state, prev, "block") || (state.block == null && changed(state, prev, "building"));
+
+// Keeps the address bar in step with the store: history.pushState for a change that
+// navigates, history.replaceState for the rest. Returns { quietly(fn) }: what `fn` (awaited)
+// changes came from the URL itself, so it adds no history; the hash is then written once,
+// which drops anything in it that named nothing.
 export function syncHash(store, defaults) {
-  let queued = false;
+  let timer = null;
+  let push = false;
+  let quiet = 0;
   const write = () => {
-    queued = false;
+    clearTimeout(timer);
+    timer = null;
     const hash = formatHash(store.get(), defaults);
-    if (hash !== location.hash) history.replaceState(null, "", hash || location.pathname + location.search);
+    const url = hash || location.pathname + location.search;
+    if (hash !== location.hash) (push ? history.pushState : history.replaceState).call(history, null, "", url);
+    push = false;
   };
   store.subscribe((state, prev) => {
-    if (queued || !changed(state, prev, "camera", "zones", "block", "building", "t")) return;
-    queued = true;
-    setTimeout(write, 200); // Safari throttles replaceState; a drag ends in one write
+    if (!changed(state, prev, "camera", "zones", "block", "building", "t")) return;
+    if (quiet) return;
+    if (navigates(state, prev)) push = true;
+    timer ??= setTimeout(write, 200); // Safari throttles replaceState; a drag ends in one write
   });
+  return {
+    async quietly(fn) {
+      quiet++;
+      try {
+        await fn();
+      } finally {
+        quiet--;
+        if (!quiet) {
+          push = false;
+          write();
+        }
+      }
+    },
+  };
 }

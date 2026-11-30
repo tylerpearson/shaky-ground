@@ -8,9 +8,11 @@ import { renderCard } from "./card.js";
 import { closeButton, renderBlockPanel } from "./blockview.js";
 
 let ctx = null; // { drawer, map, data, state, bus }, set once by initBlock
-let open = null; // { key, view } of the open block panel, or { key: null } for a card
+let open = null; // { key, view, buildings } of the open block panel, or { key: null, buildings: [record] } for a card
 let ticket = 0; // bumped on every open and close, so a slow block load cannot reopen a closed drawer
-let returnFocus = null; // where focus was before the drawer took it
+let opener = null; // where focus was when the drawer opened
+let openedByKey = false; // the drawer was opened from the keyboard
+let lastInput = null; // "key" or "pointer": how the reader last acted
 
 export function initBlock(context) {
   ctx = context;
@@ -20,6 +22,14 @@ export function initBlock(context) {
   });
   // The reverse of a bar lighting the map: the building under the map pointer lights its bar.
   bus.on("hover-building", (building) => open?.view?.light(building ? [building.id] : []));
+  document.addEventListener("keydown", () => (lastInput = "key"), true);
+  document.addEventListener("pointerdown", () => (lastInput = "pointer"), true);
+}
+
+// The record of the selected building, from the open block or card, or null.
+export function selectedBuilding() {
+  const id = ctx?.state.get().building;
+  return open?.buildings.find((b) => b.id === id) ?? null;
 }
 
 // Opens the panel for a block; `focus` is a building id on it. Resolves false, and changes
@@ -31,27 +41,22 @@ export async function openBlock(key, { focus = null } = {}) {
   if (!block) return false;
   if (mine !== ticket) return true; // something newer was opened or the drawer was closed
 
-  if (open?.key === key && drawer.isOpen) { // another building on the open block
+  if (open?.key === key && drawer.isOpen) { // another building on the open block, already framed
     state.set({ building: focus });
-    const b = block.buildings.find((x) => x.id === focus);
-    if (b) map.reveal([[b.lon, b.lat]]);
     return true;
   }
 
   const view = renderBlockPanel(block, {
     milestones: data.milestones,
     onClose: close,
-    onPick: (b) => {
-      state.set({ building: b.id });
-      map.reveal([[b.lon, b.lat]]);
-    },
+    onPick: (b) => state.set({ building: b.id }),
     onLight: (ids) => map.highlight(ids),
   });
   show("block", view.node, view.title);
-  open = { key, view };
+  open = { key, view, buildings: block.buildings };
   view.select(focus);
   state.set({ block: key, building: focus });
-  map.reveal(block.buildings.map((b) => [b.lon, b.lat]));
+  map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]));
   view.focus();
   return true;
 }
@@ -63,12 +68,12 @@ export function openBuilding(building) {
   const draw = (record, { focus }) => {
     const card = renderCard(record);
     show("card", h("div", { class: "card-panel" }, card, closeButton(close)), record.addr ?? "Building");
-    open = { key: null, view: null };
+    open = { key: null, view: null, buildings: [record] };
     if (focus) card.querySelector(".panel-title").focus({ preventScroll: true });
   };
   draw(withTileFacts(building), { focus: true });
   state.set({ block: null, building: building.id });
-  if (building.lon != null) map.reveal([[building.lon, building.lat]]);
+  if (building.lon != null) map.reveal([[building.lon, building.lat, building.h ?? 0]]);
 
   // A search record carries no height; the tiles do, once the camera has arrived.
   if (building.h == null) {
@@ -80,22 +85,31 @@ export function openBuilding(building) {
   }
 }
 
+// Focus never drops to the page: it goes back to whatever opened the panel when the panel was
+// opened or closed from the keyboard, and to the map otherwise.
 export function close() {
   const { drawer, map, state } = ctx;
   ticket++;
   const hadFocus = drawer.el.contains(document.activeElement);
+  const byKey = openedByKey || lastInput === "key";
   drawer.close();
   map.highlight([]);
   open = null;
   state.set({ block: null, building: null });
-  if (hadFocus && returnFocus?.isConnected) returnFocus.focus({ preventScroll: true });
-  returnFocus = null;
+  if (hadFocus) {
+    const target = byKey && opener?.isConnected ? opener : map.gl.getCanvas(); // the map's own tab stop, in #map
+    target.focus({ preventScroll: true });
+  }
+  opener = null;
 }
 
 function show(view, node, label) {
   const { drawer } = ctx;
   const active = document.activeElement;
-  if (!drawer.el.contains(active) && active !== document.body) returnFocus = active;
+  if (!drawer.isOpen) {
+    opener = active && active !== document.body && !drawer.el.contains(active) ? active : null;
+    openedByKey = lastInput === "key";
+  }
   drawer.open(view, node, { label });
 }
 
@@ -103,5 +117,5 @@ function show(view, node, label) {
 function withTileFacts(building) {
   const tile = ctx.map.buildingById(building.id);
   if (!tile) return building;
-  return { ...building, h: building.h ?? tile.h, u: building.u ?? tile.u };
+  return { ...building, h: building.h ?? tile.h, u: building.u ?? tile.u, ry: building.ry ?? tile.ry };
 }

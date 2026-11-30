@@ -24,8 +24,8 @@ export const UNKNOWN_LABEL = "No year";
 // `fill` at `opacity` is the map fill; `line` is the outline and the key swatch
 // border. `ne` has no fill: it is drawn with HATCH.
 export const ZONES = Object.freeze([
-  { key: "liq", layer: "liq", bit: 1, label: "Liquefaction", fill: "#00829e", opacity: 0.45, line: "#03697b" },
-  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#dca81c", opacity: 0.55, line: "#93690d" },
+  { key: "liq", layer: "liq", bit: 1, label: "Liquefaction", fill: "#00829e", opacity: 0.32, line: "#03697b" },
+  { key: "sl", layer: "slide", bit: 2, label: "Landslide", fill: "#dca81c", opacity: 0.42, line: "#93690d" },
   { key: "ap", layer: "ap", bit: 4, label: "Fault zone", fill: "#131426", opacity: 0.1, line: "#131426" },
   { key: "ne", layer: "noeval", bit: 8, label: "Not evaluated", fill: null, opacity: 1, line: "#65677a" },
 ].map(Object.freeze));
@@ -36,11 +36,13 @@ export const HATCH = Object.freeze({ id: "hatch-ne", size: 8, width: 1, color: "
 // Colors MapLibre paint needs that are not eras or zones.
 export const MAP = Object.freeze({
   ground: "#f1f2f6",
-  water: "#d5d9e1",
+  water: "#c3c9d6",
   park: "#e4ece5",
   road: "#fdfdff",
   ink: "#131426",
-  signal: "#ed4423",
+  signal: "#ed4423", // quake marks
+  select: "#ffffff", // the selected or lit building
+  context: "#dcdde6", // every building off the open block
 });
 
 /** Era id for a year built, or null when the year is unknown. Same rule as config.era_of. */

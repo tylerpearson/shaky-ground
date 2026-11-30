@@ -1,7 +1,7 @@
 """Low-zoom grid: buildings summarized into square cells for zooms below the building tiles.
 
 Adapted from ~/projects/la-city-map/pipeline/grid.py. Two resolutions go into one tile layer,
-each tagged with the zooms it draws at: about 1 km cells at z8-10, about 250 m at z11-13
+each tagged with the zooms it draws at: about 1 km cells at z8-9, about 250 m at z10-13
 (buildings from z14). Cells are counted by building centroid.
 """
 import math
@@ -23,8 +23,8 @@ class Grid:
 
 # Steps are about square at LA's latitude (cos 34° ≈ 0.83).
 GRIDS = (
-    Grid(0.01, 0.009, 8, 10),       # about 920 m x 1000 m
-    Grid(0.0025, 0.00225, 11, 13),  # about 230 m x 250 m
+    Grid(0.01, 0.009, 8, 9),        # about 920 m x 1000 m
+    Grid(0.0025, 0.00225, 10, 13),  # about 230 m x 250 m
 )
 
 

@@ -1,18 +1,21 @@
 // Every number and every zone or era word on the page is written here, so the wording
 // rules of docs/design.md section 11 hold everywhere: zones and eras, never verdicts.
 // "Not evaluated" is its own answer and never reads as "no zone"; a retrofit record is a
-// permit and nothing more.
+// permit and nothing more. Counts of the data's unit are footprints, not buildings.
 import { ERAS, ZONES, UNKNOWN_LABEL } from "./era.js";
 
 const integer = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 const FEET_PER_METER = 3.28084;
 const NOEVAL = ZONES.find((zone) => zone.key === "ne").bit;
 const ZONE_NAMES = { liq: "Liquefaction zone", sl: "Landslide zone", ap: "Fault zone" };
+// Each phrase names a permit and when it was issued, never work done (design.md section 11).
 const RETROFITS = {
-  1: "Retrofit permit (soft-story)",
-  2: "Retrofit permit (non-ductile concrete)",
-  3: "Retrofit permits (soft-story, non-ductile concrete)",
+  1: (year) => `Soft-story retrofit permit issued${year}`,
+  2: (year) => `Non-ductile concrete retrofit permit issued${year}`,
+  3: (year) => (year ? `Soft-story and non-ductile concrete retrofit permits, first issued${year}` : "Soft-story and non-ductile concrete retrofit permits issued"),
 };
+// Where the Method page explains each kind of term.
+const METHOD = { zones: "method.html#zones", noeval: "method.html#not-evaluated", retrofits: "method.html#retrofits" };
 
 // 2400529 -> "2,400,529"
 export const count = (n) => integer.format(n);
@@ -29,6 +32,9 @@ export const percent = (share) => `${Math.round(share * 100)}%`;
 
 // Meters to whole feet: 10.4 -> "34 ft". null when there is no height.
 export const feet = (meters) => (meters ? `${integer.format(Math.round(meters * FEET_PER_METER))} ft` : null);
+
+// Counts of the data's unit, a building footprint: "1 footprint", "2,400 footprints".
+export const footprints = (n) => `${count(n)} ${n === 1 ? "footprint" : "footprints"}`;
 
 // "Built 1926", or what to say when the year is missing: "No year" in keys and charts,
 // "Year not recorded" in a card (`long`).
@@ -47,8 +53,20 @@ export function zoneWords(flags) {
   return words.length ? words : ["Not in a mapped zone"];
 }
 
-// "Retrofit permit (soft-story)", or null when there is none on record.
-export const retrofitWords = (rt) => RETROFITS[rt] ?? null;
+// The same words as zoneWords, each with the Method section that defines it:
+// [{ text, href }]. Receipts and cards render these as links; tooltips use zoneWords.
+export const zoneTerms = (flags) =>
+  zoneWords(flags).map((text) => ({ text, href: text === "Not evaluated" ? METHOD.noeval : METHOD.zones }));
+
+// "Soft-story retrofit permit issued 2018" from the kind (rt) and the earliest permit's
+// issue year (ry); without a year the words end at "issued". null when there is no permit.
+export const retrofitWords = (rt, ry = null) => RETROFITS[rt]?.(ry ? ` ${ry}` : "") ?? null;
+
+// retrofitWords with the Method section on retrofit permits: { text, href }, or null.
+export function retrofitTerm(rt, ry = null) {
+  const text = retrofitWords(rt, ry);
+  return text && { text, href: METHOD.retrofits };
+}
 
 // "1934–1971" for an era id, "No year" for none.
 export const eraWords = (era) => ERAS[era]?.label ?? UNKNOWN_LABEL;

@@ -1,13 +1,14 @@
 // The block panel's drawing (docs/design.md section 8): the street strip (the row as it
 // stands, with its ground lanes), the years strip (the same buildings on a year-built axis
-// with the code milestones as rules) and the receipts (oldest and newest). A pure view: it
-// knows the block and the milestones, and reports what the reader points at through
-// callbacks; block.js decides what that means for the map and the store.
+// with the code milestones as rules) and the receipts (the selected building, then the
+// oldest and the newest). A pure view: it knows the block and the milestones, and reports
+// what the reader points at through callbacks; block.js decides what that means for the
+// map and the store.
 import { h, s } from "./dom.js";
 import { ERAS, ZONES, UNKNOWN_LABEL, eraColor, eraOf } from "./era.js";
-import { builtWords, count, feet, retrofitWords, zoneWords } from "./format.js";
+import { builtWords, feet, footprints, zoneWords, retrofitWords } from "./format.js";
 import { buildingTip, createTip } from "./tip.js";
-import { groundWords, recordsLink, renderReceipt } from "./card.js";
+import { groundWords, renderReceipt } from "./card.js";
 
 const FIRST_YEAR = 1880; // the years axis is the same for every block, so the rules never move
 const LAST_YEAR = new Date().getFullYear();
@@ -20,6 +21,7 @@ const YEAR_STACK = 96; // px: the tallest year bar
 const YEAR_UNIT = 12; // px per building, at most
 const LANES = ZONES.filter((zone) => zone.key !== "ne"); // liquefaction, landslide, fault zone
 const NOEVAL = ZONES.find((zone) => zone.key === "ne").bit;
+const RETROFITS_HREF = "method.html#retrofits";
 
 const houseNumber = (addr) => parseInt(addr ?? "", 10);
 const at = (year) => (Math.min(Math.max(year, FIRST_YEAR), LAST_YEAR + 1) - FIRST_YEAR) / SPAN;
@@ -35,7 +37,7 @@ export function blockTitle(block) {
 }
 
 // What a screen reader hears for one bar.
-const spoken = (b) => [b.addr, builtWords(b.yb, { long: true }), feet(b.h), ...zoneWords(b.flags), retrofitWords(b.rt)]
+const spoken = (b) => [b.addr, builtWords(b.yb, { long: true }), feet(b.h), ...zoneWords(b.flags), retrofitWords(b.rt, b.ry)]
   .filter(Boolean).join(", ");
 
 // The oldest and the newest dated buildings (first in address order on a tie); one entry
@@ -65,48 +67,54 @@ export function renderBlockPanel(block, { milestones, onClose, onPick, onLight }
   const { buildings } = block;
   const title = blockTitle(block);
   const tipEl = h("div", { class: "tip", hidden: true, "aria-hidden": "true" });
-  const tip = createTip(tipEl);
+  const tip = createTip(tipEl, { above: true });
   const heading = h("h2", { class: "panel-title", tabindex: "-1" }, title);
   const root = h("div", { class: "block-panel" });
 
-  // Where a pointer or a focused element is, in the panel's own pixels, for the tooltip.
-  const pointIn = (e) => {
-    const box = root.getBoundingClientRect();
-    if (e.clientX != null) return { x: e.clientX - box.left, y: e.clientY - box.top };
-    const r = e.target.getBoundingClientRect();
-    return { x: r.left + r.width / 2 - box.left, y: r.top - box.top };
+  // The tooltip stands on the roof line: the top of the highest mark or label in the strip
+  // (or of the pointed element outside a strip), at the x of the pointer or of the focused
+  // element, in the panel's own pixels. It never covers a bar or the height label.
+  let roof = 0;
+  const roofLine = (target) => {
+    const strip = target.closest(".strip");
+    const marks = strip ? strip.querySelectorAll(".bar, .bar-label, .diamond, .ybar, .rule-label") : [target];
+    return Math.min(...[...marks].map((m) => m.getBoundingClientRect().top)) - root.getBoundingClientRect().top;
   };
+  const xIn = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.type.startsWith("pointer") ? e.clientX : r.left + r.width / 2;
+    return x - root.getBoundingClientRect().left;
+  };
+  // A touch shows no tooltip: the Selected receipt says the same once the bar is picked.
   const point = (ids, content) => (e) => {
     onLight(ids);
     paint(ids);
-    tip.show(content, pointIn(e));
+    if (e.pointerType === "touch") return;
+    roof = roofLine(e.currentTarget);
+    tip.show(typeof content === "function" ? content() : content, { x: xIn(e), y: roof });
   };
   const leave = () => {
     onLight([]);
     paint([]);
     tip.hide();
   };
-  const follow = (e) => tip.move(pointIn(e));
+  const follow = (e) => {
+    if (e.pointerType !== "touch") tip.move({ x: xIn(e), y: roof });
+  };
 
   const street = streetStrip(buildings, { point, leave, follow, onPick });
-  const years = yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn });
-  const receipts = h("div", { class: "receipts" }, extremes(buildings).map(([label, b]) => renderReceipt(b, {
-    label,
-    addressAs: h("button", {
-      type: "button", class: "receipt-addr",
-      onclick: () => onPick(b), onpointerenter: point([b.id], barTip(b)), onpointerleave: leave,
-      onfocus: point([b.id], barTip(b)), onblur: leave,
-    }, b.addr),
-  })), buildings.some((b) => b.rt) && recordsLink());
+  const years = yearsStrip(buildings, milestones, { point, leave, follow });
+  const receipts = receiptList(buildings, { point, leave, onPick });
+  const hasPermit = buildings.some((b) => b.rt);
 
   root.append(
     h("header", { class: "panel-head" },
       h("div", { class: "panel-heading" },
         heading,
-        buildings.some((b) => b.rt) && h("p", { class: "panel-legend" },
+        hasPermit && h("a", { class: "panel-legend", href: RETROFITS_HREF },
           h("i", { class: "diamond", "aria-hidden": "true" }), "Retrofit permit")),
       closeButton(onClose)),
-    h("div", { class: "panel-body" }, street.node, years.node, receipts),
+    h("div", { class: "panel-body" }, street.node, years.node, receipts.node),
     tipEl);
 
   // Lights bars for these ids (the reader's pointer here or on the map).
@@ -119,7 +127,12 @@ export function renderBlockPanel(block, { milestones, onClose, onPick, onLight }
   return {
     node: root,
     title,
-    select: (id) => street.select(id),
+    select(id) {
+      const building = buildings.find((b) => b.id === id) ?? null;
+      street.select(building);
+      years.select(building);
+      receipts.select(building);
+    },
     light: (ids) => paint(ids),
     focus: () => heading.focus({ preventScroll: true }),
   };
@@ -129,6 +142,35 @@ export function closeButton(onClose) {
   return h("button", { type: "button", class: "panel-close", "aria-label": "Close", onclick: onClose },
     s("svg", { viewBox: "0 0 16 16", width: "16", height: "16", "aria-hidden": "true" },
       s("path", { d: "M3 3l10 10M13 3L3 13", stroke: "currentColor", "stroke-width": "1.5" })));
+}
+
+// ---------- receipts ----------
+// "Selected" (present only while a building is), then "Oldest" and "Newest", whose address
+// buttons pick their building and say when it is the selected one.
+function receiptList(buildings, { point, leave, onPick }) {
+  const pressers = [];
+  const ranked = extremes(buildings).map(([label, b]) => {
+    const button = h("button", {
+      type: "button", class: "receipt-addr", "aria-pressed": "false",
+      onclick: () => onPick(b), onpointerenter: point([b.id], () => barTip(b)), onpointerleave: leave,
+    }, b.addr);
+    pressers.push([button, b.id]);
+    return renderReceipt(b, { label, addressAs: button });
+  });
+  const node = h("div", { class: "receipts" }, ranked);
+  let selected = null;
+
+  return {
+    node,
+    select(building) {
+      const next = building && renderReceipt(building, { label: "Selected", records: true });
+      if (selected && next) selected.replaceWith(next);
+      else if (next) node.prepend(next);
+      else selected?.remove();
+      selected = next;
+      for (const [button, id] of pressers) button.setAttribute("aria-pressed", String(id === building?.id));
+    },
+  };
 }
 
 // ---------- street strip ----------
@@ -151,8 +193,8 @@ function streetStrip(buildings, { point, leave, follow, onPick }) {
       "aria-label": spoken(b), "data-id": b.id, "data-nh": b.h ? null : "",
       style: `--bar:${barPx(b).toFixed(1)}px;--c:${eraColor(b.era)}`,
       onclick: () => onPick(b),
-      onpointerenter: point([b.id], barTip(b)), onpointermove: follow, onpointerleave: leave,
-      onfocus: point([b.id], barTip(b)), onblur: leave,
+      onpointerenter: point([b.id], () => barTip(b)), onpointermove: follow, onpointerleave: leave,
+      onfocus: point([b.id], () => barTip(b)), onblur: leave,
     },
     h("span", { class: "roof" },
       b === tallest && h("span", { class: "axis bar-label" }, feet(b.h)),
@@ -170,32 +212,43 @@ function streetStrip(buildings, { point, leave, follow, onPick }) {
     const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: last }[e.key];
     if (to == null) return;
     e.preventDefault();
-    move(Math.max(0, Math.min(last, to)));
+    const next = Math.max(0, Math.min(last, to));
+    rove(next);
+    slots[next].focus({ preventScroll: true });
   });
-  const move = (i) => {
+  const rove = (i) => {
     slots.forEach((slot, j) => slot.setAttribute("tabindex", j === i ? "0" : "-1"));
-    slots[i].focus();
-    slots[i].scrollIntoView({ block: "nearest", inline: "nearest" });
+    scrollTo(slots[i]);
+  };
+  // Brings a slot into the row's view by scrolling the row alone, never the page.
+  const scrollTo = (slot) => {
+    const pad = 8;
+    const left = slot.offsetLeft;
+    const right = left + slot.offsetWidth;
+    if (left < row.scrollLeft + pad) row.scrollLeft = Math.max(0, left - pad);
+    else if (right > row.scrollLeft + row.clientWidth - pad) row.scrollLeft = right - row.clientWidth + pad;
   };
 
+  // The three lanes named once, in a gutter that stays put while the row scrolls.
+  const names = h("div", { class: "lane-names", "aria-hidden": "true" },
+    LANES.map((zone) => h("span", { class: "axis" }, zone.label)));
+
   return {
-    node: h("div", { class: "strip street" }, row),
+    node: h("div", { class: "strip street" }, names, row),
     light(on) {
       for (const slot of slots) slot.toggleAttribute("data-lit", on.has(Number(slot.dataset.id)));
     },
-    select(id) {
-      slots.forEach((slot, j) => {
-        const mine = Number(slot.dataset.id) === id;
-        slot.setAttribute("aria-pressed", String(mine));
-        if (mine) slots.forEach((other, k) => other.setAttribute("tabindex", k === j ? "0" : "-1"));
-      });
+    select(building) {
+      const i = slots.findIndex((slot) => Number(slot.dataset.id) === building?.id);
+      slots.forEach((slot, j) => slot.setAttribute("aria-pressed", String(j === i)));
+      if (i >= 0) requestAnimationFrame(() => rove(i)); // after the drawer has laid out
     },
   };
 }
 
 // ---------- years strip ----------
 
-function yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn }) {
+function yearsStrip(buildings, milestones, { point, leave, follow }) {
   const byYear = new Map();
   for (const b of buildings) {
     const key = b.yb ?? null;
@@ -204,11 +257,11 @@ function yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn 
   }
   const largest = Math.max(...[...byYear.values()].map((list) => list.length));
   const unit = Math.min(YEAR_UNIT, YEAR_STACK / largest);
-  const lit = []; // [element, ids]
+  const bars = []; // [element, ids]
 
-  const yearTip = (label, list) => h("div", {},
+  const yearTip = (label, list) => () => h("div", {},
     h("p", { class: "tip-title" }, label),
-    h("p", {}, list.length === 1 ? list[0].addr : `${count(list.length)} buildings`));
+    h("p", {}, list.length === 1 ? list[0].addr : footprints(list.length)));
   const bar = (list, label, attrs) => {
     const ids = list.map((b) => b.id);
     const el = h("i", {
@@ -216,7 +269,7 @@ function yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn 
       onpointerenter: point(ids, yearTip(label, list)), onpointermove: follow, onpointerleave: leave,
     });
     el.style.setProperty("--y", `${(list.length * unit).toFixed(1)}px`);
-    lit.push([el, ids]);
+    bars.push([el, ids]);
     return el;
   };
 
@@ -224,16 +277,13 @@ function yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn 
     bar(list, builtWords(year), { class: "ybar", style: `left:${pct(at(year))};--c:${eraColor(eraOf(year))}` }));
   const undated = byYear.get(null);
 
-  const rules = milestones.map((m) => {
-    const label = h("span", {
-      class: "axis rule-label", tabindex: "0", "aria-label": `${m.year}: ${m.title}`,
-      onpointerenter: (e) => tip.show(h("p", { class: "tip-title" }, m.title), pointIn(e)),
-      onpointerleave: () => tip.hide(),
-      onfocus: (e) => tip.show(h("p", { class: "tip-title" }, m.title), pointIn(e)),
-      onblur: () => tip.hide(),
-    }, String(m.year));
-    return h("span", { class: "rule", style: `left:${pct(at(m.year + 1))}` }, label);
-  });
+  const ruleTip = (m) => () => h("p", { class: "tip-title" }, m.title);
+  const rules = milestones.map((m) => h("span", { class: "rule", style: `left:${pct(at(m.year + 1))}` },
+    h("span", {
+      class: "axis rule-label", tabindex: "0", role: "img", "aria-label": `${m.year}, ${m.title}`,
+      onpointerenter: point([], ruleTip(m)), onpointerleave: leave,
+      onfocus: point([], ruleTip(m)), onblur: leave,
+    }, String(m.year))));
 
   const eraBand = ERAS.map((era) => {
     const from = at(era.from);
@@ -245,16 +295,19 @@ function yearsStrip(buildings, milestones, { point, leave, follow, tip, pointIn 
   const node = h("div", { class: "strip years", role: "group", "aria-label": "Year built, with the code milestones" },
     h("div", { class: "years-plot", style: `--span:${SPAN}` },
       h("div", { class: "roof" }, rules, yearBars),
-      h("div", { class: "era-band" }, eraBand),
-      h("div", { class: "decades" }, decades)),
+      h("div", { class: "era-band", "aria-hidden": "true" }, eraBand),
+      h("div", { class: "decades", "aria-hidden": "true" }, decades)),
     h("div", { class: "years-none" },
       h("div", { class: "roof" }, undated && bar(undated, UNKNOWN_LABEL, { class: "ybar none" })),
-      undated && h("span", { class: "axis" }, UNKNOWN_LABEL)));
+      undated && h("span", { class: "axis", "aria-hidden": "true" }, UNKNOWN_LABEL)));
 
   return {
     node,
     light(on) {
-      for (const [el, ids] of lit) el.toggleAttribute("data-lit", ids.some((id) => on.has(id)));
+      for (const [el, ids] of bars) el.toggleAttribute("data-lit", ids.some((id) => on.has(id)));
+    },
+    select(building) {
+      for (const [el, ids] of bars) el.toggleAttribute("data-selected", ids.includes(building?.id));
     },
   };
 }

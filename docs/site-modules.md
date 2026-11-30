@@ -42,8 +42,8 @@ read it and subscribe; they redraw from it and nothing else.
 |---|---|---|---|
 | `camera` | `{center:[lon,lat], zoom, pitch, bearing}` | main (on `moveend`) | Mirror of the map camera, for the URL. Read-only for modules: to move the map call `map.flyTo`. |
 | `zones` | `{liq, sl, ap}` booleans | key.js | Which zone switches are on. |
-| `block` | block key or `null` | block.js | The open block. The map dims everything else. |
-| `building` | building id or `null` | block.js | The selected building. The map paints it `--signal`. |
+| `block` | block key or `null` | block.js | The open block. The map draws every other building in `context` gray. |
+| `building` | building id or `null` | block.js | The selected building. The map draws it white (`select`, feature-state `sel`), not `--signal`. |
 | `t` | epoch seconds or `null` | replay.js | Where the playhead rests. `null` is the start (Jan 1981). Write on pause, seek end and stop, not per frame. |
 | `playing` | boolean | replay.js | True while the replay runs. The map drops building opacity to 0.5. |
 
@@ -84,10 +84,15 @@ One shape everywhere (tooltip, card, search pick, bus payloads). Built in `data.
   h,         // height in meters or null
   flags,     // bit OR of LIQ 1 | SLIDE 2 | AP 4 | NOEVAL 8  (era.js ZONES[].bit)
   rt,        // 0, 1 soft-story, 2 non-ductile concrete, 3 both: "a retrofit permit", nothing more
+  ry,        // year the (earliest) retrofit permit was issued, or null
   blk,       // block key or null
   u,         // housing units when more than 1, else null
   lon, lat } // a point on the building
 ```
+
+`u`, `rt` and `ry` are facts of the parcel's primary (largest) footprint: they are set on
+that footprint only, and every other footprint of the parcel has `u` null, `rt` 0 and `ry`
+null. Year, address and zones apply to every footprint.
 
 `data.js` exports `fromTile(feature, lngLat)`, `fromBlockRow(row, block)` and
 `fromSearch(entry)`.
@@ -97,10 +102,14 @@ One shape everywhere (tooltip, card, search pick, bus payloads). Built in `data.
 ```js
 data.meta                  // meta.json
 data.milestones            // content/milestones.json
-data.quakes()              // Promise<{source, minMag, t, lon, lat, depth, mag}> columnar, loaded once
+data.quakes()              // Promise<{source, minMag, t, lon, lat, mag}> columnar, loaded once (no depth)
 data.block(key)            // Promise<{key, street, city, hundred, side, buildings: record[]} | null>
 data.searchEntries(text)   // Promise<record[]> every address in the shard `text` falls in ([] when none)
 ```
+
+A block key is `[{dir}-]{street-slug}-{hundred}-{even|odd}-{zip5}`, with the street's
+direction as a prefix when the roll has one (`n-spring-st-200-even-90012`), so the N and S
+halves of a street are different blocks. The ZIP is always the last part.
 
 `data.js` also exports `TILES` (`{buildingsDir, cellsUrl, zonesUrl}`), which main hands to
 the map so it can start on its tiles before any JSON arrives.
@@ -113,12 +122,18 @@ the map so it can start on its tiles before any JSON arrives.
 map.gl                              // the maplibregl.Map, for reading (getZoom, project, on("move"))
 map.ready                           // Promise, resolved once every layer below exists
 map.flyTo({ center, zoom, pitch, bearing }, { duration })
-                                    // any subset; jumps under prefers-reduced-motion
-map.reveal(points, { maxZoom })     // frames [lon,lat][] in the part of the stage the drawer and key
-                                    // leave clear; does nothing when they are all already in view
-map.setQuakes(featureCollection)    // replaces the data of the `quakes` source (Point features with
-                                    // numeric props `r` and `o`, design.md section 7)
-map.highlight(ids)                  // lights these building ids in --signal; highlight([]) clears
+                                    // any subset; jumps under prefers-reduced-motion. Returns a Promise
+                                    // that resolves when the camera arrives (at once when nothing moves)
+map.reveal(points, { maxZoom })     // frames [lon, lat, height m?][] in the part of the stage the drawer
+                                    // and key leave clear, roofs included (a tower moves the camera
+                                    // back); leaves the camera alone when the points are all in that
+                                    // part already and span a quarter of it; returns flyTo's Promise
+map.setQuakeCatalog(fc)             // once: every quake as a Point feature with a numeric top-level id
+                                    // and empty properties
+map.setQuakes({ n, ids, r, o })     // per frame: the first n entries of ids, r and o are the marks to
+                                    // draw now (feature-state `r`, `o`, design.md section 7); every
+                                    // other mark is cleared
+map.highlight(ids)                  // lights these building ids white (feature-state `lit`); highlight([]) clears
 map.buildingById(id)                // record from the loaded tiles, or null
 map.on(event, fn)                   // pointer and camera events, below; returns an off function
 map.render(state)                   // main calls this on every store change; do not call it
@@ -138,26 +153,30 @@ Rules:
 
 - Do not add or remove style layers from a module. The layer order is the design
   (design.md section 4) and lives in `map.js` and `zones.js`. The `quakes` circle layer and
-  its paint already exist; replay only feeds it data with `setQuakes`, at most 30 times a
-  second.
+  its paint already exist; replay hands it the catalog once with `setQuakeCatalog` and then
+  only writes feature-state with `setQuakes`, every animation frame, with no throttle.
 - Do not call `gl.setFilter` / `setPaintProperty` on the building layers: set `block` /
-  `building` / `playing` in the store, or call `highlight`.
-- Hover does no per-frame work beyond one hit test per animation frame; highlights are
-  feature-state (`lit`).
+  `building` / `playing` in the store, or call `highlight`. Selection (`sel`) and
+  highlight (`lit`) are feature-state; the building filters change only when `block`
+  changes (both layers in one frame, so one tile reload).
+- Hover does no per-frame work beyond one hit test per animation frame. Picking takes the
+  nearest building in a 6px box around a mouse pointer, 14px for touch and pen.
+- Two replay designs were measured and rejected: `setData` on the `quakes` source every
+  frame (about 2 fps under terrain, since each call re-tiles the source and flushes the
+  terrain cache), and a per-frame time filter or data-driven paint expression over the
+  whole catalog (about 575 ms a frame).
 
-Layer ids, bottom to top, for reference: basemap ground, `cells`, `zone-ap-fill`,
-`zone-liq-fill`, `zone-slide-fill`, `zone-ne-hatch`, `zone-liq-line`, `zone-slide-line`,
-`zone-ap-line`, roads, `faults`, `faults-inferred`, `buildings`, `buildings-block`,
-`building-selected`, `quakes`, labels. Sources: `buildings` (regional://, layer
-`buildings`), `cells`, `zones`, `quakes` (GeoJSON). Every building is drawn by exactly one
-of the three building layers (selected, on the open block, the rest).
+Layer ids, bottom to top, for reference: `background`, `park`, `hillshade`, `cells`,
+`zone-ap-fill`, `zone-liq-fill`, `zone-slide-fill`, `zone-ne-hatch`, `water`, `waterway`,
+`zone-liq-line`, `zone-slide-line`, `zone-ap-line`, roads, `faults`, `faults-inferred`,
+street-name labels, `buildings`, `buildings-block`, `quakes`, place labels. Sources:
+`buildings` (regional://, layer `buildings`), `cells`, `zones`, `quakes` (GeoJSON).
+Every building is drawn by exactly one of the two building layers (on the open block, or
+the rest); there is no `building-selected` layer.
 
 The basemap, hillshade, sky and light are `style/basemap.json`. Terrain is switched on in
-`map.js` on screens wider than 820px and taken off for good if camera moves among the
-buildings run slower than 24 ms a frame. Two things differ from design.md section 3: the
-terrain DEM source stops at z14, not 15 (MapLibre cannot drape vector tiles whose source
-maxzoom is below the DEM's), and major road widths interpolate exponentially between the
-design's two endpoints so the freeway mesh stays thin at county zoom.
+`map.js` on screens wider than 820px and stays on; there is no slow-frame fallback. Both
+DEM sources stop at z12 (design.md section 3).
 
 ## Module interfaces
 
@@ -170,10 +189,19 @@ export function initReplay({ map, root, data, state, bus })
 - `root` is `#band`, empty. Build the transport and the track inside it. On desktop the
   transport column is `var(--rail-w)` wide so it sits under the rail.
 - Read `state.get().t` once for the resting playhead (URL restore); `null` is Jan 1981.
-- While playing: `state.set({ playing: true })`, `bus.emit("time", t)` per drawn frame,
-  `map.setQuakes(...)`. On pause, seek end or the end of the catalog:
+- Load the catalog once: `map.setQuakeCatalog(fc)` from `data.quakes()`. While playing:
+  `state.set({ playing: true })`, `bus.emit("time", t)` and `map.setQuakes({ n, ids, r, o })`
+  per drawn frame. On pause, seek end or the end of the catalog:
   `state.set({ playing: false, t })`.
-- Northridge: `map.flyTo({ center: [-118.537, 34.213], zoom: 10.5 })`.
+- While paused, follow `state.t` when something else changes it (back and forward re-apply
+  the URL): move the playhead and redraw the marks for that moment.
+- Play resumes the current mode; at the end of the catalog the next Play restarts it.
+- Northridge: emit `deselect` (close the open panel), `await map.flyTo({ center:
+  [-118.537, 34.213], zoom: 10.5 })`, hold 600 ms on the mainshock, then play, with the
+  track zoomed to January 17–31, 1994. The chip is a toggle; pressing it again leaves the
+  mode.
+- Announce play state in a visually hidden `role="status"` element; update the range's
+  `aria-valuetext` only while paused.
 - Styles: `css/replay.css`. The band's box (grid cell, height, `--band` background, phone
   order) is in `app.css`; everything inside is yours.
 
@@ -195,7 +223,7 @@ export function close()
 - The drawer is a shell service, so the panel and the card share one frame:
 
   ```js
-  drawer.open(view, node, { label })   // view: "block" (304px) or "card" (168px); replaces the content
+  drawer.open(view, node, { label })   // view: "block" (320px) or "card" (168px); replaces the content
   drawer.close()
   drawer.el                             // #drawer
   drawer.isOpen
@@ -205,9 +233,12 @@ export function close()
   `drawer.open` handles the slide, `inert`, the phone scroll-into-view and the region
   label. The close button is part of your content; it calls `close()`. `drawer.open` does
   not move keyboard focus; if the panel should take it, do that in `openBlock`.
-- Camera: `map.reveal(block.buildings.map((b) => [b.lon, b.lat]))` on open.
+- Camera: `map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]))` on open; it frames
+  the block, roofs included, unless the block is already in view and large enough.
 - Lighting a bar's building on the map: `map.highlight([id])`, and `map.highlight([])` on
   leave. `bus.on("hover-building", ...)` gives the reverse direction.
+- `drawer.open` sets `body[data-drawer]` to the view (`block` or `card`) while the drawer is
+  open; app.css uses it for the phone layout (the map at 44svh).
 - `card.js` exports the pure renderer for one building (`renderCard(building) -> Node`),
   used by `openBuilding`.
 - Styles: `css/block.css` (everything inside `#drawer`). The drawer's position, size,
@@ -216,7 +247,7 @@ export function close()
 ### `js/search.js` (search agent)
 
 ```js
-export function initSearch({ input, list, onPick, data })
+export function initSearch({ input, list, onPick, data })   // -> { show(text | null) }
 ```
 
 - `input` is `#q` (already a labelled combobox pointing at `#q-list`); `list` is `#q-list`
@@ -225,7 +256,10 @@ export function initSearch({ input, list, onPick, data })
   in; filter and rank them yourself.
 - Call `onPick(record)` with the chosen record. main emits `select-building` with it, which
   opens the block or the card and moves the camera.
-- Styles: `css/rail.css` owns the dropdown rows; `app.css` styles the field itself and
+- `show(text)` puts the selected building's "address, City" in the field (selections made
+  elsewhere, such as a map pick); `show(null)` empties it.
+- A query with no match lists one row, `No address found`.
+- Styles: `css/block.css` owns the dropdown rows; `app.css` styles the field itself and
   positions `#q-list` under it at `--z-dropdown`.
 
 ### `js/rail.js` (rail agent)
@@ -235,9 +269,10 @@ export function renderRail(root, meta, milestones)
 ```
 
 - `root` is `#rail-body`. The title and the search field are above it and are not yours.
-- Render, as direct children of `root`, in this order: `<p class="headline">` (the one
-  sentence), then one `<section>` each for By era, By city, Code milestones, then the
-  Method link and build date. On the phone `root` is `display: contents`: each direct
+- Render, as direct children of `root`, in this order: `<p class="headline">` (two
+  sentences: the pre-1972 share, then the all-footprints baseline), then one `<section>`
+  each for By era, Code milestones, By place, then the Method link and build date. The By
+  place toggle sits in that section's heading line. On the phone `root` is `display: contents`: each direct
   child becomes an item of the page column, `app.css` gives it the 16px gutter and moves
   `.headline` above the search field. Do not wrap the children in an extra container.
 - `app.css` styles `.headline` and section `h2` (the type roles of design.md section 9);
@@ -266,8 +301,8 @@ export function renderRail(root, meta, milestones)
 |---|---|---|
 | `css/app.css` | shell | Tokens (`:root`), base type roles, page grid and phone order, title, search field, key, tooltip, drawer frame, MapLibre control overrides, focus ring, reduced motion. |
 | `css/replay.css` | replay agent | Everything inside `#band`. |
-| `css/block.css` | block agent | Everything inside `#drawer`. |
-| `css/rail.css` | rail agent + search agent | Everything inside `#rail-body`; the rows of `#q-list`. |
+| `css/block.css` | block agent + search agent | Everything inside `#drawer`; the rows of `#q-list`. |
+| `css/rail.css` | rail agent | Everything inside `#rail-body`. |
 
 Use the tokens; do not redeclare colors. Shared classes from `app.css` any module may use:
 
@@ -288,8 +323,8 @@ stylesheet.
 
 ```js
 import { h, s } from "./dom.js";            // h("p", { class: "x" }, "text"), s("rect", {...})
-import { count, compactCount, percent, feet, builtWords, builtLine, eraWords,
-         zoneWords, retrofitWords } from "./format.js";
+import { count, compactCount, percent, footprints, feet, builtWords, builtLine, eraWords,
+         zoneWords, zoneTerms, retrofitWords, retrofitTerm } from "./format.js";
 import { ERAS, ZONES, eraOf, eraColor, zonesOf, UNKNOWN, UNKNOWN_LABEL } from "./era.js";
 import { createTip } from "./tip.js";       // const tip = createTip(el); tip.show(node); tip.move({x, y}); tip.hide()
 ```
@@ -297,19 +332,30 @@ import { createTip } from "./tip.js";       // const tip = createTip(el); tip.sh
 `format.js` is where the framing rule is enforced in words: `zoneWords(flags)` returns
 `["Liquefaction zone", ...]`, `["Not evaluated"]` when the area has no map, and
 `["Not in a mapped zone"]` only when the area was evaluated and no flag is set.
-`retrofitWords(rt)` returns `"Retrofit permit (soft-story)"` and its siblings. Use them
-rather than writing the words again.
+`zoneTerms(flags)` returns the same words as `[{ text, href }]`, each linked to the Method
+section that defines it (`method.html#zones`, `#not-evaluated`). `retrofitWords(rt, ry)`
+returns `"Soft-story retrofit permit issued 2018"`, `"Non-ductile concrete retrofit permit
+issued 2019"` or `"Soft-story and non-ductile concrete retrofit permits, first issued
+2017"` (ending at "issued" when there is no year), and `retrofitTerm(rt, ry)` the same as
+`{ text, href: "method.html#retrofits" }`. Use them rather than writing the words again.
 
 ## URL hash
 
 `#map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>`
 
-Every part is optional; a missing part means the first-load default. Written with
-`history.replaceState` when the store changes. Read once at load: the camera goes to the
-map, `zones` to the key, `block` / `b` to `openBlock` / `openBuilding`, `t` to the replay.
+Every part is optional; a missing part means the first-load default. Written when the
+store changes: `history.pushState` when the open block or card changes (so Back closes
+or returns to it), `history.replaceState` for everything else (camera, zones, time).
+Read at load, and again on `popstate` and `hashchange`: the camera goes to the map,
+`zones` to the key, `block` / `b` to `openBlock` / `openBuilding`, `t` to the replay
+(which follows it while paused). A block key that names no block is dropped from the
+hash.
 
 ## Without WebGL
 
 `main.js` catches a map that cannot start, writes one sentence in `#map`, sets
-`body[data-nomap]` and renders only the rail. `initReplay`, `initSearch` and `initBlock`
+`body[data-nomap]` and renders only the rail.
+
+When the first data (meta, the search index, the milestones) fails to load, `main.js` sets
+`body[data-nodata]` and writes one sentence and a Reload button in `#rail-body`. `initReplay`, `initSearch` and `initBlock`
 are not called, and `app.css` hides the search field, the key and the band.

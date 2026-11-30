@@ -22,13 +22,11 @@ function cached(load) {
 }
 
 // ---------- building records ----------
-// The pipeline title-cases street names word by word, which leaves ordinals as "5Th" and
-// "22Nd". Every address and street name passes through here on its way in.
-const streetCase = (text) => text?.replace(/\b(\d+)(St|Nd|Rd|Th)\b/g, (_, n, suffix) => n + suffix.toLowerCase()) ?? null;
-
+// `u`, `rt` and `ry` are only on a parcel's primary footprint; every other footprint of the
+// parcel carries none of them.
 const record = (fields) => ({
-  id: null, city: null, yb: null, era: null, h: null, flags: 0, rt: 0, blk: null, u: null,
-  lon: null, lat: null, ...fields, addr: streetCase(fields.addr),
+  id: null, addr: null, city: null, yb: null, era: null, h: null, flags: 0, rt: 0, ry: null, blk: null, u: null,
+  lon: null, lat: null, ...fields,
 });
 
 // From a `buildings` vector tile feature; lngLat is where the pointer hit it.
@@ -37,22 +35,22 @@ export function fromTile(feature, lngLat) {
   const flags = ZONES.reduce((bits, zone) => (p[zone.key] ? bits | zone.bit : bits), 0);
   return record({
     id: feature.id, addr: p.addr ?? null, yb: p.yb ?? null, era: p.era ?? null, h: p.h ?? null, flags,
-    rt: p.rt ?? 0, blk: p.blk ?? null, u: p.u ?? null, lon: lngLat?.lng ?? null, lat: lngLat?.lat ?? null,
+    rt: p.rt ?? 0, ry: p.ry ?? null, blk: p.blk ?? null, u: p.u ?? null, lon: lngLat?.lng ?? null, lat: lngLat?.lat ?? null,
   });
 }
 
-// From a row of data/blocks/<zip>.json: [id, addr, yb, era, h, flags, rt, lon, lat].
-export function fromBlockRow([id, addr, yb, era, h, flags, rt, lon, lat], block) {
-  return record({ id, addr, city: block.city, yb, era, h: h || null, flags, rt: rt || 0, blk: block.key, lon, lat });
+// From a row of data/blocks/<zip>.json: [id, addr, yb, era, h, flags, rt, lon, lat, ry].
+export function fromBlockRow([id, addr, yb, era, h, flags, rt, lon, lat, ry], block) {
+  return record({ id, addr, city: block.city, yb, era, h: h || null, flags, rt: rt || 0, ry: ry || null, blk: block.key, lon, lat });
 }
 
-// From a search entry: [label, lon, lat, blockKey, id, yb, flags, rt], trailing blanks dropped.
-// The label is "{address}, {City}".
-export function fromSearch([label, lon, lat, blk = null, id = null, yb = null, flags = 0, rt = 0]) {
+// From a search entry: [label, lon, lat, blockKey, id, yb, flags, rt, ry], trailing blanks
+// dropped. The label is "{address}, {City}".
+export function fromSearch([label, lon, lat, blk = null, id = null, yb = null, flags = 0, rt = 0, ry = null]) {
   const cut = label.lastIndexOf(", ");
   return record({
     id, addr: cut < 0 ? label : label.slice(0, cut), city: cut < 0 ? null : label.slice(cut + 2),
-    yb, era: eraOf(yb), flags, rt, blk, lon, lat,
+    yb, era: eraOf(yb), flags, rt: rt || 0, ry: ry || null, blk, lon, lat,
   });
 }
 
@@ -68,7 +66,8 @@ export function searchShard(text) {
   return words.join("").replace(/[^a-z0-9]/g, "").slice(0, 2) || null;
 }
 
-const zipOf = (blockKey) => blockKey.slice(blockKey.lastIndexOf("-") + 1);
+// The ZIP a block key ends in: "n-spring-st-200-even-90012" -> "90012".
+export const zipOf = (blockKey) => blockKey.slice(blockKey.lastIndexOf("-") + 1);
 
 const dataDir = "data"; // pipeline outputs (docs/architecture.md)
 const contentDir = "content"; // hand-built, cited content
@@ -94,7 +93,7 @@ export async function loadData() {
     meta,
     milestones,
 
-    // The quake catalog, columnar: { source, minMag, t, lon, lat, depth, mag }.
+    // The quake catalog, columnar: { source, minMag, t, lon, lat, mag }.
     quakes: () => quakes("all"),
 
     // One side of one hundred-block with its buildings as records, or null when the key
@@ -103,7 +102,7 @@ export async function loadData() {
       if (!key) return null;
       const found = await zipBlocks(zipOf(key)).then((blocks) => blocks[key], () => null);
       if (!found) return null;
-      const { b, ...block } = { key, ...found, street: streetCase(found.street) };
+      const { b, ...block } = { key, ...found };
       return { ...block, buildings: b.map((row) => fromBlockRow(row, block)) };
     },
 

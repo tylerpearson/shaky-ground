@@ -52,10 +52,12 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter
-from datetime import date
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import config  # noqa: E402
+
+ROOT = config.ROOT
 OUT = ROOT / "data/raw/retrofits.json"
 META = ROOT / "data/raw/retrofits.meta.json"
 
@@ -213,7 +215,7 @@ def build_meta(candidates, reasons, records, dropped_sup):
     for r in records:
         apn_kinds.setdefault(r["apn"], set()).add(r["k"])
     return {
-        "built": date.today().isoformat(),
+        "built": config.today(),
         "source": {ds: BASE.format(ds) for ds in DATASETS},
         "rules": __doc__.split("Inclusion rules")[1].split("Writes data/raw")[0].strip(),
         "candidates": candidates,

@@ -1,5 +1,4 @@
 """County-wide summaries for site/data/meta.json (see docs/architecture.md)."""
-import datetime
 import json
 from collections import defaultdict
 
@@ -38,6 +37,7 @@ class Meta:
         self.pre1972 = self.pre1972_liq = 0
         self.cities = defaultdict(_Zones)
         self.retro = {"buildings": 0, "ss": 0, "ndc": 0}
+        self.after_outline = 0
 
     def add(self, feat):
         p, x = feat["properties"], feat["x"]
@@ -52,6 +52,8 @@ class Meta:
         if era in PRE1972_ERAS:
             self.pre1972 += 1
             self.pre1972_liq += bool(p.get("liq"))
+        if (p.get("yb") or 0) > config.OUTLINE_YEAR:
+            self.after_outline += 1
         if x.get("city"):
             self.cities[x["city"]].add(p)
         rt = p.get("rt", 0)
@@ -62,9 +64,10 @@ class Meta:
 
     def result(self, join_summary, quakes_path):
         n = self.all.n
-        meta = {"built": datetime.date.today().isoformat(),
+        meta = {"built": config.today(),
                 "buildings": n, "matched": self.matched,
                 "matchRate": round(self.matched / max(n, 1), 4),
+                "yearAfterOutline": self.after_outline,
                 "byEra": [e.n for e in self.eras], "eraUnknown": self.unknown,
                 "zones": dict(zip(ZONES, self.all.z)),
                 "eraZones": [{"era": i, **e.as_dict()} for i, e in enumerate(self.eras)],
@@ -80,15 +83,14 @@ class Meta:
 
 
 def quake_summary(path):
-    """{"n", "minMag", "from", "to", "source"} from site/data/quakes.json, or None."""
+    """{"n", "minMag", "from", "to", "source"} from site/data/quakes.json, or None; years are
+    Pacific."""
     if not path.exists():
         return None
     q = json.loads(path.read_text())
     t = q["t"]
     if not t:
         return None
-
-    def year(s):
-        return datetime.datetime.fromtimestamp(s, datetime.UTC).year
-    return {"n": len(t), "minMag": q["minMag"], "from": year(t[0]), "to": year(t[-1]),
+    return {"n": len(t), "minMag": q["minMag"],
+            "from": config.pacific_year(t[0]), "to": config.pacific_year(t[-1]),
             "source": q["source"]}

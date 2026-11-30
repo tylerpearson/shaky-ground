@@ -11,7 +11,9 @@ building unsafe; never imply that "not evaluated" means safe.
 
 Every step that reads the buildings store accepts `--limit-bbox=W,S,E,N` for quick dev runs;
 `build.py` and `tiles.sh` follow whatever `join.py` last wrote.
-`pipeline/config.py` holds paths, the county bbox, era buckets and flag bits.
+`pipeline/config.py` holds paths, the county bbox, era buckets, flag bits, `BLOCK_MAX_M`,
+`OUTLINE_YEAR`, the quake window and `today()`: the Pacific calendar date
+(America/Los_Angeles) used for every `built`/`fetched` stamp.
 `pipeline/geo.py` holds centroid / bbox / area / point-in-polygon / `GridIndex` / `boundary_distance_m`.
 Centroid and area work relative to the ring's first vertex (raw lon×lat products lose tens
 of meters to cancellation on building-sized rings).
@@ -21,10 +23,10 @@ of meters to cancellation on building-sized rings).
 | `fetch_buildings.py` (done, running) | County Building Outlines 2020 FeatureServer, `CODE='Building'` | `data/raw/buildings.sqlite`: `b(oid INTEGER PK, data BLOB)`, zlib JSON `{"g": geometry, "h": HEIGHT, "e": ELEV, "a": AREA}` |
 | `fetch_zones.py` | CGS liquefaction, landslide, Alquist-Priolo FeatureServers; CGS `IW_Regulatory` quads; USGS Qfaults | `data/raw/zones/{liq,slide,ap,quads,faults}.geojson` (EPSG:4326, features whose bbox meets `COUNTY_BBOX`, not cut), `data/raw/zones/sources.json` |
 | `fetch_retrofits.py` | LADBS permits `pi9x-tg5x`, `dyxf-7hc4`, `e67z-kt2n` | `data/raw/retrofits.json`: `{apn: [{"y": issueYear, "k": "ss"|"ndc", "p": permitNbr, "s": statusDesc}]}` (apn = 10-digit AIN; a permit matching both kinds appears once per kind; includes pre-2015 voluntary Div. 93/95 retrofits, filter on `y` for the mandatory era). `data/raw/retrofits.meta.json`: inclusion rules, counts by kind/year/status, ordinance citations (Ord. 183893 covers both programs; 183894 is unrelated), City lookup URLs |
-| `quakes.py` | SCEDC Hauksson–Yang–Shearer relocated catalog where it covers, USGS ComCat otherwise | `site/data/quakes.json` |
+| `quakes.py` (`--offline`: cached downloads only) | SCEDC Hauksson–Yang–Shearer relocated catalog where it covers, USGS ComCat otherwise | `site/data/quakes.json` |
 | `zones.py` | `data/raw/zones/*` | `data/build/zones/{liq,slide,ap,noeval,faults}.ndjson` (simplified); `load_zone_index()` for `join.py` |
 | `join.py` (+`stores.py`, `roll.py`) | buildings store, parcel store, zones, retrofits | `data/build/buildings.ndjson`, `data/build/join.json` (counts, match kinds, timings) |
-| `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json` |
+| `build.py` (+`grid.py`, `blocks.py`, `search_index.py`, `summaries.py`) | `buildings.ndjson`, `join.json`, `site/data/quakes.json` | `data/build/cells.ndjson`, `site/data/blocks/<zip>.json`, `site/data/search/*`, `site/data/meta.json`; fails if a block face spans more than 1 km corner to corner or `join.retroParcels` ≠ `meta.retro.buildings` |
 | `spike.py` | every source | stdout: row counts, fields, HEIGHT unit check, one joined Eagle Rock building |
 | `tiles.sh` (+`split_tiles.py`) | `data/build/*` | `site/data/buildings/*.pmtiles`, `cells.pmtiles`, `zones.pmtiles` |
 
@@ -33,9 +35,13 @@ of meters to cancellation on building-sized rings).
   Zone map (liquefaction + landslide) only, `ap` = Alquist-Priolo map only, `all` = both
   (evidence: each quad's `PopupInfo` links a "Seismic Hazard Zone Report", "Fault Evaluation
   Report(s)", or both; every liq/slide polygon's `QUAD_NAME` is an `all`/`ll` quad).
-- `ne` = centroid outside every `all`/`ll` quad polygon (so `ap`-only and unlisted quads).
-  The `noeval` tile layer is nominal 7.5′ quad rectangles holding sampled building centroids
-  that test `ne`; props `code` (USGS quad code) and `q` (name, when CGS lists the quad).
+- `ne` = centroid outside every `all`/`ll` quad polygon (so `ap`-only and unlisted quads) and
+  in no liquefaction or landslide zone (a `liq`/`sl` hit is an evaluation and clears `ne`).
+  The `noeval` tile layer covers all unmapped ground, built or not: every nominal 7.5′ quad
+  cell meeting `COUNTY_BBOX`, less the parts the `all`/`ll` quad polygons cover (they are
+  axis-aligned rectangles; two cells off Palos Verdes and Long Beach are partly mapped). Props
+  `code` (USGS quad code) and `q` (name, when CGS lists the quad with an `ap`-only map). The
+  map draws water above this layer.
 - Tile props: `liq`/`slide`/`ap`: `q` (quad name). `faults`: `n` name, `age` 0 historic /
   1 latest Quaternary / 2 late Quaternary / 3 undifferentiated Quaternary, `slip` 0 >5 /
   1 1–5 / 2 0.2–1 / 3 <0.2 mm/yr (omitted if unspecified), `inf` 1 = inferred/approximate.
@@ -58,19 +64,24 @@ of meters to cancellation on building-sized rings).
   smallest wins. Outlines and parcel lines can disagree by a few meters, so a centroid in no
   parcel falls back to the parcel holding most of the footprint's vertices, then to the
   nearest parcel within 10 m. `join.json` counts each kind (`matchedBy`).
-- A parcel can hold several buildings; all get the parcel's year built, address, units and
-  `rt`. Its primary building is the largest footprint (ties: lowest id).
+- A parcel can hold several buildings; all get the parcel's year built and address. Its
+  primary building is the largest footprint (ties: lowest id), and only the primary carries
+  the parcel's `u`, `rt` and `ry` (a garage does not claim the parcel's units or permit).
 - Condo units share one stacked lot polygon (same bbox, area within 0.5%): the stack is one
-  parcel, its address drops the unit, `u` = number of stacked AINs, `rt` = OR over them.
+  parcel, its address drops the unit, `u` = number of stacked AINs, `rt` = OR over them,
+  `ry` = earliest issue year over them.
 - `HEIGHT` is feet (US Bank Tower reads 1016.83; published roof 1,018 ft); `AREA` is ft².
   `h` = HEIGHT × 0.3048; `a` is computed from the geometry.
 - `YearBuilt` 0, blank or < `config.MIN_YEAR` → unknown year (no `yb`, no `era`).
 - Hazard flags by centroid in zone polygon: `liq`, `sl` (landslide), `ap` (Alquist-Priolo).
 - `ne`: the centroid lies in a 7.5′ quad CGS has not released a Seismic Hazard Zone map for
-  (liquefaction/landslide not evaluated). Derived from `IW_Regulatory` quads whose
-  `ZoneType` covers seismic hazard zones (confirm what `all`/`ll`/`ap` mean).
+  (liquefaction/landslide not evaluated) and in no liquefaction or landslide zone. Derived
+  from `IW_Regulatory` quads whose `ZoneType` is `all` or `ll` (Zones above).
 - `rt`: LADBS retrofit permit on the parcel's APN: 1 soft-story, 2 non-ductile concrete,
   3 both. City of LA only. Means a permit was issued, not that work was done or required.
+  `ry`: the earliest issue year (`y` in `retrofits.json`) among those permits.
+- `join.json` retro counts run over every AIN of every matched lot (all stacked AINs):
+  `retroPermits` = distinct permit numbers, `retroParcels` = parcels with any permit.
 - Drop footprints whose centroid is outside `COUNTY_BBOX` (this drops Catalina, about 2.6k
   outlines). The outlines are the county's own, so no other land test is applied.
 
@@ -86,38 +97,65 @@ false/unknown):
 | `era` | 0–4 per `config.ERAS` |
 | `liq`, `sl`, `ap`, `ne` | 1 when set |
 | `rt` | 1, 2 or 3 |
-| `addr` | situs address in title case, e.g. `"4817 Lockhaven Ave"` |
+| `ry` | earliest retrofit permit issue year (int), with `rt` |
+| `addr` | situs address (rules below), e.g. `"4817 Lockhaven Ave"`, `"123 E 1st St #A"` |
 | `blk` | block key (below), only when that block file exists |
 | `u` | units (int, > 1 only) |
 | `a` | footprint area m² (int); not in the tiles |
 
-Footprints under `config.TINY_M2` carry `"tippecanoe": {"minzoom": 15}`. Each line also has
+`u`, `rt` and `ry` are on the parcel's primary footprint only. Footprints under `config.TINY_M2` carry `"tippecanoe": {"minzoom": 15}`. Each line also has
 a top-level `"x"` member, which tippecanoe ignores and `build.py` reads: `pid` (the parcel's
 primary building id; never an AIN), `pri` 1 on that building, `st` street with direction,
 `hn` house number, `city`, `c` [lon, lat] centroid (6 decimals).
 
+### Address text (`roll.py`)
+Fixed once, at the source, so tiles, block files and search print the same words:
+- Casing: title case, except ordinal suffixes stay lower case (`20th`, `1st`, `22nd`), a
+  leading `Mc` capitalises the next letter (`McDonald`), a possessive is `'s`, and
+  single-letter directions stay upper case.
+- Numbered streets: bare digits (leading zeros or not) before a street suffix become
+  ordinals (`001 ST` → `1st St`, `2 ST` → `2nd St`, `14 TH ST` → `14th St`). The roll's own
+  suffix abbreviations stay (`Bl` is not expanded).
+- Units: leading `#`, `UNIT`, `APT`, `NO`, `STE`, `SUITE` and extra spaces are stripped and
+  the rest prints as `#A` / `#1`; nothing left, no unit.
+- Places: `SitusCity` drops trailing state words and punctuation (`WHITTIER/CA`,
+  `LOS ANGELES,CA.`), then `roll.CITY_ALIASES`, an explicit hand-made table, maps a
+  misspelling or truncation to the place the roll also spells in full (`Whitier` →
+  `Whittier`, `La Canada Flt` → `La Canada Flintridge`). No fuzzy matching; a name that could
+  mean two places is left alone. `join.json` `cityAliases` = aliased names seen.
+
 ### Block key
-`{street-slug}-{hundred}-{even|odd}-{zip5}`, as in la-city-map (slug from `SitusStreet`
-without direction). A block face is one side of one hundred-block with at least 3 addressed
-parcels; `blk` is set on every building of those parcels.
+`[{dir}-]{street-slug}-{hundred}-{even|odd}-{zip5}`, e.g. `n-spring-st-200-even-90012`,
+`hayworth-ave-100-odd-90048`. `dir` is the lower-cased `SitusDirection` (n, s, e, w) when the
+roll has one, so the N and S halves of a street are separate blocks; the slug is the
+normalised street name (numbered rule above). The ZIP is always the last part, hundred and
+side the two before it. A block face is one side of one hundred-block with at least 3
+addressed parcels; `blk` is set on every building of those parcels. A member parcel whose
+primary centroid lies more than `config.BLOCK_MAX_M` (400 m) from the median of the face's
+primary centroids loses `blk` (it opens a card); a face left with fewer than 3 addressed
+parcels is not a face. `join.json` records `farMembers` (parcels dropped) and `faces`.
 
 ### `site/data/blocks/<zip>.json`
 `{ "<blockKey>": { "street": "Lockhaven Ave", "city": "Los Angeles", "hundred": 4800,
-"side": "odd", "b": [[id, addr, yb|null, era|null, h, flags, rt|0, lon, lat], ...] } }`
+"side": "odd", "b": [[id, addr, yb|null, era|null, h, flags, rt|0, lon, lat, ry|0], ...] } }`
 with `b` in address order (house number, then address), one row per parcel (its primary
 building), `h` null when unknown, lon/lat the centroid, `flags` = bit OR of
 `config.LIQ|SLIDE|AP|NOEVAL`.
 
 ### Search
-`site/data/search/<shard>.json`: array of `[label, lon, lat, blockKey|null, id, yb|null, flags, rt]`,
-trailing nulls and zeros dropped (missing `flags`/`rt` = 0), sorted by label. Label `"{address}, {City}"`. Shard rule exactly as
-la-city-map (`search_index.shard_of`). `site/data/search/index.json` = `{"shards": [...]}`.
-One row per addressed parcel (its primary building); multi-building parcels list once.
+`site/data/search/<shard>.json`: array of `[label, lon, lat, blockKey|null, id, yb|null, flags, rt, ry]`,
+trailing nulls and zeros dropped (missing `flags`/`rt`/`ry` = 0). Label `"{address}, {City}"`.
+Shard rule exactly as la-city-map (`search_index.shard_of`).
+`site/data/search/index.json` = `{"shards": [...]}`. One row per addressed parcel (its
+primary building); multi-building parcels list once. Exact duplicates are dropped: entries
+with the same label and the same block key (or, both without a block, centroids within
+100 m) keep one row, the one with a year built. Each shard is sorted by street text (with
+direction), then house number numerically, then label, so `633 …` comes before `1205 …`.
 
 ### `site/data/meta.json`
 ```
 { "built": "YYYY-MM-DD",
-  "buildings": N, "matched": N, "matchRate": 0.xx,
+  "buildings": N, "matched": N, "matchRate": 0.xx, "yearAfterOutline": n,
   "byEra": [n0..n4], "eraUnknown": n,
   "zones": {"liq": n, "sl": n, "ap": n, "ne": n},
   "eraZones": [{"era": 0, "n": n, "liq": n, "sl": n, "ap": n, "ne": n}, ...],
@@ -126,16 +164,19 @@ One row per addressed parcel (its primary building); multi-building parcels list
   "retro": {"permits": n, "buildings": n, "ss": n, "ndc": n},
   "quakes": {"n": n, "minMag": 2.0, "from": 1981, "to": 2025, "source": "..."} }
 ```
-`matched` counts buildings joined to a roll row (any match kind). Every count is of
-buildings except `retro`: `permits` = retrofit permits on matched parcels' APNs; `buildings`,
-`ss`, `ndc` count parcels (primary buildings) with any / soft-story / non-ductile permits.
+`built` is the Pacific calendar date (`config.today()`). `matched` counts buildings joined
+to a roll row (any match kind). `yearAfterOutline` counts footprints whose roll year built is
+later than the outline vintage (`config.OUTLINE_YEAR` = 2020); they keep their year. Every
+count is of buildings except `retro`: `permits` = distinct retrofit permits on any AIN of a
+matched lot (stacked AINs included); `buildings`, `ss`, `ndc` count parcels (primary
+buildings) with any / soft-story / non-ductile permits.
 `headline.share` = pre1972Liq / pre1972 (era 0 or 1). `quakes` is omitted when
-`site/data/quakes.json` is missing.
-`byCity` uses `SitusCity` (title case, unincorporated places included as the roll names them),
-sorted by `n` descending.
+`site/data/quakes.json` is missing; its `from`/`to` are Pacific years.
+`byCity` uses `SitusCity` after the place rules above (unincorporated places included as the
+roll names them), sorted by `n` descending.
 
 ### Grid cells (`cells.ndjson`, z8–13)
-Two resolutions as in la-city-map's `grid.py` (about 1 km at z8–10, about 250 m at z11–13),
+Two resolutions as in la-city-map's `grid.py` (about 1 km at z8–9, about 250 m at z10–13),
 each feature tagged with its `tippecanoe` zoom range, counted by building centroid. Props:
 `n`, `e0`..`e4` (counts by era), `eu` (unknown era), `era` (modal known era; omitted when
 none, ties go to the older era), `liq`, `sl`, `ap`, `ne` (counts), `h` (median height m,
@@ -143,12 +184,15 @@ omitted when no building has one).
 
 ### `site/data/quakes.json`
 Columnar, sorted by time:
-`{"source": "...", "minMag": 2.0, "t": [epoch seconds], "lon": [..], "lat": [..], "depth": [km], "mag": [..]}`
-`t` is integer epoch seconds (UTC, floored); lon/lat 4 decimals, depth and mag 1 decimal.
+`{"source": "...", "minMag": 2.0, "t": [epoch seconds], "lon": [..], "lat": [..], "mag": [..]}`
+`t` is integer epoch seconds (UTC, floored); lon/lat 4 decimals, mag 1 decimal. The window is
+Pacific calendar years: `config.quake_window()` keeps 1981-01-01 00:00 PST ≤ t <
+2026-01-01 00:00 PST (347184000 ≤ t < 1767254400).
 `minMag` filters the catalog's unrounded magnitude (a 1.97 is dropped, not shown as 2.0).
 Split by decade (`quakes-1980.json`, …) only if over ~10 MB.
-The HYS file `sc_1981_2025_…_SCSN.gc` runs through 2025-12-31, so every event currently comes
-from it (local earthquakes, `le`, only); ComCat would fill days after the HYS file ends and is
+The HYS file `sc_1981_2025_…_SCSN.gc` runs through 2025-12-31 UTC, so every event currently comes
+from it; the window's last 8 hours (2026-01-01 00:00–08:00 UTC) need ComCat's 2026 file, which
+an `--offline` run skips when it is not cached (local earthquakes, `le`, only); ComCat would fill days after the HYS file ends and is
 otherwise a cross-check. `mag` is the SCSN preferred magnitude HYS carries (mixed ML/Mc/Mh/Mw,
 as in ComCat; matched events agree to median 0.00).
 
@@ -157,7 +201,7 @@ as in ComCat; matched events agree to median 0.00).
 |---|---|---|
 | `site/data/buildings/<z10x>-<z10y>.pmtiles` + `buildings/index.json` | z14–16 | `buildings`; footprints under `config.TINY_M2` dropped below z15 |
 | `site/data/cells.pmtiles` | z8–13 | `cells` |
-| `site/data/zones.pmtiles` | z8–16 | `liq`, `slide`, `ap`, `noeval`, `faults` |
+| `site/data/zones.pmtiles` | z8–13 (overzoomed beyond) | `liq`, `slide`, `ap`, `noeval`, `faults` |
 
 `buildings/index.json` = `{"zoom": 10, "minzoom": 14, "maxzoom": 16, "bounds": [w,s,e,n], "archives": ["<x>-<y>", ...]}`.
 Every archive < 90 MB; all of `site/` < 1 GB.
@@ -166,8 +210,11 @@ Building tiles leave out `a` and use a coarser coordinate grid than tippecanoe's
 a screen pixel); at the default, central LA (`175-408`) was 103 MB. The two central archives
 are ~84 MB, so the next lever, if the data grows, is dropping `addr` from the tiles (−10%) and
 reading it from the block file. `tiles.sh` fails rather than ship an archive ≥ 90 MB or a
-`site/` ≥ 1 GB. Zones keep every feature at every zoom (no dropping), with tippecanoe's
-default simplification.
+`site/` ≥ 1 GB. Zones (`--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms`,
+drop rate 1, no feature limit) never drop a feature, but below z13 polygons are simplified to
+about a screen pixel and polygons smaller than a pixel merge into pixel marks (tippecanoe's
+tiny-polygon reduction). z13 (a tile unit is about 1 m, the precision `zones.py` simplifies
+to) holds full detail and MapLibre overzooms it.
 
 ### Hand-built content (tracked)
 `site/content/milestones.json`: `[{year, date, title, text, source: {name, url}}]` for 1933,

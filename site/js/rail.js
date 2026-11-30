@@ -1,27 +1,38 @@
-// The rail under the title and search: the headline sentence, By era, By city, the four
-// code milestones, and the Method link. Direct children of root only (on the phone root is
+// The rail under the title and search: the headline, By era, the four code milestones, By
+// place, and the Method link. Direct children of root only (on the phone root is
 // display: contents and each child becomes an item of the page column). Interface:
 // docs/site-modules.md. Charts: chart.js.
+//
+// The unit of every count is a footprint in the county's building outlines (garages and
+// sheds included), dated by its parcel's year built, so the words say "footprints".
 import { h } from "./dom.js";
 import { count, percent } from "./format.js";
-import { eraChart, cityTable } from "./chart.js";
+import { eraChart, placeTable } from "./chart.js";
 
 export function renderRail(root, meta, milestones) {
+  const places = placeTable(meta);
   root.replaceChildren(
-    headline(meta.headline),
-    h("section", { class: "rail-section", "aria-labelledby": "rail-era" }, h("h2", { id: "rail-era" }, "By era"), eraChart(meta)),
-    h("section", { class: "rail-section", "aria-labelledby": "rail-city" }, h("h2", { id: "rail-city" }, "By city"), cityTable(meta)),
-    h("section", { class: "rail-section", "aria-labelledby": "rail-milestones" },
-      h("h2", { id: "rail-milestones" }, "Code milestones"), milestoneList(milestones)),
+    headline(meta),
+    section("rail-era", "By era", null, eraChart(meta)),
+    section("rail-milestones", "Code milestones", null, milestoneList(milestones)),
+    section("rail-place", "By place", places.toggle, places.table),
     h("p", { class: "rail-foot small" }, h("a", { href: "method.html" }, "Method"), h("span", {}, `Data built ${meta.built}`)));
 }
 
-// Counts are of footprints in the county's building outlines (garages and sheds included),
-// and a footprint's year is its parcel's, so the sentence says "building footprints dated".
-function headline({ share, pre1972 }) {
+// A titled section. `action`, when given, sits at the end of the heading line.
+function section(id, title, action, ...body) {
+  const heading = h("h2", { id }, title);
+  return h("section", { class: "rail-section", "aria-labelledby": id },
+    action ? h("div", { class: "rail-head" }, heading, action) : heading,
+    body);
+}
+
+// The share for the old footprints, and the same share for all of them as its baseline.
+function headline({ headline: { share, pre1972 }, buildings, zones }) {
   return h("p", { class: "headline" },
-    h("b", {}, percent(share)), " of the ", h("b", {}, count(pre1972)),
-    " building footprints dated before 1972 stand in a liquefaction zone.");
+    `Of the ${count(pre1972)} building footprints dated before 1972, `, h("b", {}, percent(share)),
+    ` stand in a mapped liquefaction zone. Of all ${count(buildings)} footprints, `,
+    h("b", {}, percent(zones.liq / buildings)), " do.");
 }
 
 function milestoneList(milestones) {

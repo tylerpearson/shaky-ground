@@ -1,36 +1,51 @@
-// The quake replay: the clock, and the wiring between it, the band (timeline.js), the
-// catalog (quakes.js), the map's `quakes` source, the store and the bus.
+// The quake replay: the clock and its modes, and the wiring between them, the band
+// (timeline.js), the catalog (quakes.js), the map's quake marks, the store and the bus.
 // Interface: docs/site-modules.md. Spec: docs/design.md section 7.
 import { createCatalog } from "./quakes.js";
-import { createTimeline, minuteText } from "./timeline.js";
+import { createTimeline, minuteText, dayText } from "./timeline.js";
 
 const YEAR = 365.25 * 86400;
 const DAY = 86400;
 const START = Date.UTC(1981, 0, 1, 8) / 1000; // Jan 1 1981, midnight Pacific
 const END = Date.UTC(2026, 0, 1, 8) / 1000 - 60; // the last minute of 2025, Pacific
-const NORMAL = { speed: YEAR / 2, minute: false }; // 1981 to 2025 in 90 seconds
-const MARKS_MS = 1000 / 30; // map source and "time" events at most 30 times a second
 const MAX_STEP_S = 0.25; // a stalled frame advances the clock at most this much
+const END_SLACK_S = 1 / 60; // a playhead within one frame of a mode's end is at its end
+
+// A mode: how fast the clock runs, how the readout reads, the run Play makes, and the
+// window the track shows.
+const NORMAL = {
+  speed: YEAR / 2, // 1981 to 2025 in 90 seconds
+  minute: false,
+  from: START,
+  until: END,
+  window: { start: START, end: END },
+};
 
 // Hand-known: the one quake the page names.
 const NORTHRIDGE = {
-  at: Date.UTC(1994, 0, 17, 12, 30) / 1000, // 4:30 am Pacific, a minute before the mainshock
   mainshock: Date.UTC(1994, 0, 17, 12, 30, 55) / 1000,
-  days: 14,
-  mode: { speed: 12 * 3600, minute: true }, // 14 days in 28 seconds
+  hold: 600, // ms the clock rests on the mainshock (not under reduced motion)
   camera: { center: [-118.537, 34.213], zoom: 10.5 },
+  flight: 1800,
+  mode: {
+    speed: 12 * 3600, // 14 days in 28 seconds
+    minute: true,
+    from: Date.UTC(1994, 0, 17, 12, 30) / 1000, // 4:30 am Pacific, a minute before the mainshock
+    until: Date.UTC(1994, 0, 31, 12, 30) / 1000,
+    window: { start: Date.UTC(1994, 0, 17, 8) / 1000, end: Date.UTC(1994, 1, 1, 8) / 1000 }, // Jan 17-31
+  },
 };
 
 export function initReplay({ map, root, data, state, bus }) {
   let catalog = null;
+  let onMap = false; // the map holds the catalog's points
   let t = clamp(state.get().t ?? START);
   let mode = NORMAL;
-  let stopAt = END;
-  let playing = false;
+  let playing = false; // what the reader sees: true from Play (or the chip) until a pause
+  let run = 0; // bumped by every stop, so a camera flight that ends late starts nothing
   let frame = 0;
   let lastFrame = 0;
-  let lastMarks = 0;
-  let marksShown = false;
+  let holdUntil = 0;
 
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let grow = !motion.matches;
@@ -45,7 +60,7 @@ export function initReplay({ map, root, data, state, bus }) {
     chipAt: NORTHRIDGE.mainshock,
     onToggle: () => (playing ? pause() : play()),
     onSeek: seek,
-    onNorthridge: northridge,
+    onNorthridge: () => (mode === NORTHRIDGE.mode ? leaveNorthridge() : northridge()),
     describe,
   });
   timeline.setTime(t);
@@ -53,81 +68,129 @@ export function initReplay({ map, root, data, state, bus }) {
   data.quakes().then((json) => {
     catalog = createCatalog(json);
     timeline.setCatalog(catalog);
+    return map.ready;
+  }).then(() => {
+    if (!map.setQuakeCatalog) return; // the map does not take a catalog yet: no marks
+    map.setQuakeCatalog(catalog.points());
+    onMap = true;
     if (state.get().t != null) draw();
   });
 
   document.addEventListener("visibilitychange", () => document.hidden && playing && pause());
 
+  // Back and forward re-apply the URL: follow a resting playhead moved from outside.
+  state.subscribe((next, prev) => {
+    if (playing || Object.is(next.t, prev.t)) return;
+    const to = clamp(next.t ?? START);
+    if (to === t) return;
+    t = to;
+    if (t < mode.window.start || t > mode.window.end) setMode(NORMAL);
+    draw();
+  });
+
   // ---------- drawing ----------
   function draw() {
     timeline.setTime(t, mode);
-    if (!catalog) return;
-    const marks = catalog.marks(t, mode.speed, { grow });
-    if (marks.features.length || marksShown) map.setQuakes(marks);
-    marksShown = marks.features.length > 0;
+    if (onMap) map.setQuakes(catalog.marks(t, mode.speed, { grow }));
     bus.emit("time", t);
+  }
+
+  function clearMarks() {
+    if (onMap) map.setQuakes(catalog.empty());
   }
 
   function tick(now) {
     const dt = Math.min(MAX_STEP_S, (now - lastFrame) / 1000);
     lastFrame = now;
-    t = Math.min(stopAt, t + dt * mode.speed);
-    if (t >= stopAt) {
-      draw();
-      return pause();
+    if (now >= holdUntil) {
+      const next = Math.min(mode.until, t + dt * mode.speed);
+      if (mode === NORTHRIDGE.mode && grow && t < NORTHRIDGE.mainshock && next >= NORTHRIDGE.mainshock) {
+        t = NORTHRIDGE.mainshock;
+        holdUntil = now + NORTHRIDGE.hold;
+      } else t = next;
     }
-    if (now - lastMarks >= MARKS_MS) {
-      lastMarks = now;
-      draw();
-    } else {
-      timeline.setTime(t, mode); // the playhead moves every frame; the marks at 30 fps
-    }
+    draw();
+    if (t >= mode.until) return finish();
     frame = requestAnimationFrame(tick);
+  }
+
+  // ---------- modes ----------
+  function setMode(next) {
+    mode = next;
+    timeline.setWindow(next.window);
+    timeline.setChip(next === NORTHRIDGE.mode);
   }
 
   // ---------- transport ----------
-  // Plays from the playhead to `until` (the start again when it is already there).
-  function play({ until = END, as = NORMAL } = {}) {
+  // Plays the current mode from the playhead to its end; from its start when already there.
+  function play() {
     if (playing) return;
-    if (t >= until - DAY) t = START; // the slider's last day counts as the end
-    mode = as;
-    stopAt = until;
-    playing = true;
-    timeline.setPlaying(true);
-    state.set({ playing: true });
-    lastFrame = lastMarks = performance.now();
+    if (t >= mode.until - mode.speed * END_SLACK_S) t = mode.from;
+    show(true);
+    start();
+    timeline.announce("Playing");
+  }
+
+  function start() {
+    holdUntil = 0;
+    lastFrame = performance.now();
     frame = requestAnimationFrame(tick);
   }
 
-  // Stops the clock without telling anyone; pause() and northridge() decide what follows.
-  function halt() {
+  // Stops the clock and cancels a start still waiting on the camera.
+  function stop() {
     cancelAnimationFrame(frame);
-    playing = false;
+    run++;
+  }
+
+  // What the button, the band and the store say.
+  function show(on) {
+    playing = on;
+    timeline.setPlaying(on);
+    state.set(on ? { playing: true } : { playing: false, t });
   }
 
   function pause() {
-    halt();
-    timeline.setPlaying(false);
-    state.set({ playing: false, t });
+    stop();
+    show(false);
+    timeline.announce(`Paused, ${dayText(t)}`);
   }
 
-  // A drag pauses the replay; a keyboard step keeps it running.
+  // The end of a mode's run: the marks go, the window stays.
+  function finish() {
+    stop();
+    show(false);
+    clearMarks();
+    timeline.announce(mode === NORMAL ? "End of catalog" : `Paused, ${dayText(t)}`);
+  }
+
+  // A drag pauses the replay; a keyboard step keeps it running. A seek stays in the
+  // window shown, so it keeps the mode.
   function seek(next, { final }) {
     if (playing && !final) pause();
     t = clamp(next);
-    mode = NORMAL;
-    if (playing) stopAt = END;
     draw();
     if (final) state.set({ t });
   }
 
-  function northridge() {
-    halt(); // the store stays `playing` through the jump
-    map.flyTo(NORTHRIDGE.camera, { duration: 2400 });
-    t = NORTHRIDGE.at;
-    mode = NORTHRIDGE.mode;
+  // The button reads Pause through the camera's flight; the clock starts when it lands.
+  async function northridge() {
+    stop();
+    bus.emit("deselect"); // the block panel would cover the valley
+    t = NORTHRIDGE.mode.from;
+    setMode(NORTHRIDGE.mode);
     draw();
-    play({ until: NORTHRIDGE.at + NORTHRIDGE.days * DAY, as: NORTHRIDGE.mode });
+    show(true);
+    timeline.announce("Northridge, January 17, 1994");
+    const id = run;
+    await map.flyTo(NORTHRIDGE.camera, { duration: NORTHRIDGE.flight });
+    if (id === run) start();
+  }
+
+  function leaveNorthridge() {
+    pause();
+    setMode(NORMAL);
+    draw();
   }
 
   // Tooltip words for one quake: a magnitude and a date. Only Northridge has a name.

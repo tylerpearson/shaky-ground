@@ -10,8 +10,12 @@ Writes (see docs/architecture.md):
   site/data/meta.json            county-wide summaries (+ the quake summary when
                                  site/data/quakes.json exists)
 A --limit-bbox run of join.py gives a bbox-sized build here too.
+
+The build fails (exit 1) when a check below does not hold: no block face spans more than
+MAX_FACE_M corner to corner, and join.json's retroParcels equals meta.json retro.buildings.
 """
 import json
+import math
 import sys
 import time
 from pathlib import Path
@@ -25,6 +29,28 @@ import summaries  # noqa: E402
 
 COMPACT = {"separators": (",", ":")}
 BUILDINGS = config.BUILD / "buildings.ndjson"
+MAX_FACE_M = 1000
+
+
+def face_span_m(face):
+    """Diagonal of the bbox of a face's row centroids, in meters."""
+    lons, lats = [r[7] for r in face["b"]], [r[8] for r in face["b"]]
+    kx = 111320.0 * math.cos(math.radians((min(lats) + max(lats)) / 2))
+    return math.hypot((max(lons) - min(lons)) * kx, (max(lats) - min(lats)) * 110540.0)
+
+
+def check(join_summary, faces, meta):
+    """Error messages for every build check that fails (empty when all pass)."""
+    errors = []
+    spans = ((face_span_m(f), k) for k, f in faces.items())
+    wide = sorted(((m, k) for m, k in spans if m > MAX_FACE_M), reverse=True)
+    if wide:
+        errors.append(f"{len(wide)} block faces span more than {MAX_FACE_M} m, e.g. "
+                      + ", ".join(f"{k} ({m:,.0f} m)" for m, k in wide[:5]))
+    if join_summary.get("retroParcels") != meta["retro"]["buildings"]:
+        errors.append(f"join.json retroParcels {join_summary.get('retroParcels')} != "
+                      f"meta.json retro.buildings {meta['retro']['buildings']}")
+    return errors
 
 
 def log(start, msg):
@@ -80,6 +106,11 @@ def main():
     (config.SITE_DATA / "meta.json").write_text(json.dumps(result, ensure_ascii=False, indent=1))
     log(start, "meta.json")
     print(json.dumps({k: result[k] for k in ("buildings", "matchRate", "headline", "retro")}), file=sys.stderr)
+    errors = check(join_summary, done, result)
+    for e in errors:
+        print(f"error: {e}", file=sys.stderr)
+    if errors:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -1,25 +1,32 @@
 // The band's view: transport (play button, date readout) and the track (seismogram trace,
-// year axis, playhead, Northridge chip, the range input over it, and its tooltip). It draws
-// what it is told and reports what the reader does; it knows nothing of the map, the store
-// or the clock. Spec: docs/design.md section 7, "Band".
+// axis, playhead, Northridge chip, the range input over it, and its tooltip), plus the
+// band's one live region. The track shows a window of time: the whole catalog, or a span of
+// days. It draws what it is told and reports what the reader does; it knows nothing of the
+// map, the store or the clock. Spec: docs/design.md section 7, "Band".
 import { h, s } from "./dom.js";
 
 const DAY = 86400;
 const PT = "America/Los_Angeles";
 const SNAP_PX = 4; // the tooltip names the largest quake within this many px of the pointer
 const TOUCH_TIP_MS = 2500;
+const SHORT_SPAN = 60 * DAY; // below this the axis counts days, not years
+const WINDOW_MS = 480; // a change of window animates over this long when motion is allowed
 
 const monthFmt = new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", timeZone: PT });
 const dayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: PT });
+const shortDayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: PT });
 const longDayFmt = new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: PT });
 const clockFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: PT });
+const hourFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", hourCycle: "h23", timeZone: PT });
+const partsFmt = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "numeric", day: "numeric", timeZone: PT });
 
 // "Jan 1981"
 export const monthText = (t) => monthFmt.format(t * 1000);
 // "Jan 17, 1994, 4:31 am"
 export const minuteText = (t) =>
   `${dayFmt.format(t * 1000)}, ${clockFmt.format(t * 1000).replace(/\s?([AP])M$/, (_, x) => ` ${x.toLowerCase()}m`)}`;
-const longDayText = (t) => longDayFmt.format(t * 1000);
+// "January 17, 1994"
+export const dayText = (t) => longDayFmt.format(t * 1000);
 
 // Calendar step in UTC months; good to a day for a playhead.
 function addMonths(t, months) {
@@ -28,17 +35,42 @@ function addMonths(t, months) {
   return d.getTime() / 1000;
 }
 
+// Pacific midnights in [start, end].
+function dayStarts(start, end) {
+  const parts = Object.fromEntries(partsFmt.formatToParts(start * 1000).map((p) => [p.type, p.value]));
+  const out = [];
+  for (let d = Number(parts.day), last = d + Math.ceil((end - start) / DAY) + 1; d <= last; d++) {
+    const midnight = [8, 7].map((off) => Date.UTC(parts.year, parts.month - 1, d, off) / 1000)
+      .find((c) => Number(hourFmt.format(c * 1000)) === 0);
+    if (midnight > end) break;
+    if (midnight >= start) out.push(midnight);
+  }
+  return out;
+}
+
+// Axis marks for a window: [{ t, label }], label null for a bare tick.
+function axisMarks({ start, end }) {
+  if (end - start < SHORT_SPAN) {
+    return dayStarts(start, end).map((t, i) => ({ t, label: i % 7 === 0 ? shortDayFmt.format(t * 1000) : null }));
+  }
+  const marks = [];
+  const first = Math.ceil(new Date(start * 1000).getUTCFullYear() / 5) * 5;
+  for (let y = first; Date.UTC(y, 0, 1) / 1000 <= end; y += 5) marks.push({ t: Date.UTC(y, 0, 1) / 1000, label: String(y) });
+  return marks;
+}
+
+const easeInOut = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2);
+
 const PLAY_GLYPH = () => s("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
   s("path", { d: "M4 2.5v11l9.5-5.5z" }));
 const PAUSE_GLYPH = () => s("svg", { viewBox: "0 0 16 16", width: 16, height: 16, "aria-hidden": "true" },
   s("path", { d: "M3.5 2.5h3v11h-3zM9.5 2.5h3v11h-3z" }));
 
-// root: #band. start/end: the track's domain in epoch seconds. chipAt: epoch seconds of the
-// Northridge spike. callbacks: onToggle(), onSeek(t, { final }), onNorthridge(),
-// describe(index) -> { title, line } for the tooltip.
+// root: #band. start/end: the full track in epoch seconds, the first window. chipAt: epoch
+// seconds of the Northridge spike. callbacks: onToggle(), onSeek(t, { final }),
+// onNorthridge(), describe(index) -> { title, line } for the tooltip.
 export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onNorthridge, describe }) {
-  const span = end - start;
-  const days = Math.floor(span / DAY);
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
 
   // ---------- transport ----------
   const play = h("button", { type: "button", class: "replay-play", "aria-label": "Play", onclick: () => onToggle() },
@@ -49,51 +81,58 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   // ---------- track ----------
   const dim = h("canvas", { class: "replay-trace", "aria-hidden": "true" });
   const lit = h("canvas", { class: "replay-trace replay-trace-lit", "aria-hidden": "true" });
-  const years = [];
-  for (let y = 1985; y <= 2025; y += 5) years.push(y);
-  const axis = h("div", { class: "replay-axis", "aria-hidden": "true" },
-    years.map((y) => h("span", { class: "axis", style: `left:${pct(Date.UTC(y, 0, 1) / 1000)}%` }, String(y))));
+  const axis = h("div", { class: "replay-axis", "aria-hidden": "true" });
   const head = h("div", { class: "replay-head", "aria-hidden": "true" }, h("i"));
   const leader = h("i", { class: "replay-leader", "aria-hidden": "true" });
-  const chip = h("button", { type: "button", class: "replay-chip small", onclick: () => onNorthridge() }, "Northridge");
-  const chipBox = h("div", { class: "replay-chip-box", style: `left:${pct(chipAt)}%` }, chip, leader);
-  const range = h("input", {
-    type: "range", class: "replay-range", min: 0, max: days, step: 1, value: 0,
-    "aria-label": "Date",
-  });
-  const tip = h("div", { class: "tip replay-tip", role: "status", hidden: true });
+  const chip = h("button", { type: "button", class: "replay-chip small", "aria-pressed": "false", onclick: () => onNorthridge() },
+    "Northridge");
+  const chipBox = h("div", { class: "replay-chip-box" }, chip, leader);
+  const range = h("input", { type: "range", class: "replay-range", "aria-label": "Date" });
+  const tip = h("div", { class: "tip replay-tip", hidden: true });
   const track = h("div", { class: "replay-track" }, dim, lit, axis, chipBox, head, range, tip);
+  const status = h("p", { class: "sr-only", role: "status" });
 
-  root.replaceChildren(transport, track);
+  root.replaceChildren(transport, track, status);
 
-  function pct(t) {
-    return Math.min(100, Math.max(0, ((t - start) / span) * 100));
-  }
-
-  // ---------- geometry and trace ----------
+  // ---------- state ----------
   let width = 0; // track width in CSS px
-  let columns = null; // Int32Array: largest quake index per px column, or -1
   let catalog = null;
+  let columns = null; // Int32Array: largest quake index per px column of the view, or -1
   let now = start;
+  let playing = false;
+  let target = { start, end }; // the window asked for
+  let view = { start, end }; // the window drawn (differs from target while animating)
+  let ticks = []; // [{ node, t }]
+  let anim = 0;
 
+  const frac = (t) => (t - view.start) / (view.end - view.start);
+  const short = () => target.end - target.start < SHORT_SPAN;
+
+  // ---------- drawing ----------
   const tokens = () => {
     const css = getComputedStyle(root);
     return { signal: css.getPropertyValue("--signal").trim(), trace: css.getPropertyValue("--band-trace").trim() };
   };
 
-  function drawTrace() {
+  function sizeCanvases() {
+    const dpr = window.devicePixelRatio || 1;
+    for (const canvas of [dim, lit]) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(dim.clientHeight * dpr);
+      canvas.getContext("2d").setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  }
+
+  function paintTrace() {
     if (!catalog || !width) return;
     const height = dim.clientHeight;
-    const dpr = window.devicePixelRatio || 1;
     const mid = height / 2;
     const maxHalf = mid - 2;
-    columns = catalog.columns(Math.round(width), start, end);
+    columns = catalog.columns(Math.round(width), view.start, view.end);
     const colors = tokens();
     for (const [canvas, color] of [[dim, colors.trace], [lit, colors.signal]]) {
-      canvas.width = Math.round(width * dpr);
-      canvas.height = Math.round(height * dpr);
       const ctx = canvas.getContext("2d");
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
       ctx.fillStyle = color;
       for (let c = 0; c < columns.length; c++) {
         if (columns[c] < 0) continue;
@@ -101,35 +140,104 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
         ctx.fillRect(c, mid - half, 1, half * 2);
       }
     }
-    placeHead();
   }
 
   function placeHead() {
-    const x = (pct(now) / 100) * width;
+    const x = Math.min(1, Math.max(0, frac(now))) * width;
     head.style.transform = `translateX(${x.toFixed(1)}px)`;
     lit.style.clipPath = `inset(0 ${Math.max(0, width - x).toFixed(1)}px 0 0)`;
+  }
+
+  // The leader stays on the chip's date; the chip slides to stay inside the track.
+  function placeChip() {
+    const x = frac(chipAt) * width;
+    chipBox.hidden = x < 0 || x > width;
+    if (chipBox.hidden) return;
+    const w = chip.offsetWidth;
+    const left = Math.min(width - w, Math.max(0, x - w / 2));
+    chipBox.style.transform = `translateX(${x.toFixed(1)}px)`;
+    chip.style.transform = `translateX(${(left - x).toFixed(1)}px)`;
+  }
+
+  function buildAxis() {
+    ticks = axisMarks(target).map(({ t, label }) => ({
+      t, node: label ? h("span", { class: "axis" }, label) : h("span", { class: "replay-tick" }),
+    }));
+    axis.replaceChildren(...ticks.map((tick) => tick.node));
+  }
+
+  function placeAxis() {
+    for (const { node, t } of ticks) {
+      const f = frac(t);
+      node.hidden = f < 0 || f > 1;
+      node.style.left = `${(f * 100).toFixed(3)}%`;
+    }
+  }
+
+  function render() {
+    if (!width) return;
+    paintTrace();
+    placeHead();
+    placeChip();
+    placeAxis();
   }
 
   new ResizeObserver(([entry]) => {
     const next = entry.contentRect.width;
     if (Math.abs(next - width) < 0.5) return;
     width = next;
-    drawTrace();
+    sizeCanvases();
+    render();
   }).observe(track);
 
+  // ---------- the window ----------
+  function applyRange() {
+    range.min = target.start;
+    range.max = target.end;
+    range.step = short() ? 60 : DAY;
+    range.value = now;
+  }
+
+  // Zooms about the middle of the narrower window, in log span, so neither end jumps.
+  function animateTo(from, to) {
+    const s0 = from.end - from.start;
+    const s1 = to.end - to.start;
+    const narrow = s1 < s0 ? to : from;
+    const c = (narrow.start + narrow.end) / 2;
+    const f0 = (c - from.start) / s0;
+    const f1 = (c - to.start) / s1;
+    const t0 = performance.now();
+    const step = (time) => {
+      const k = Math.min(1, (time - t0) / WINDOW_MS);
+      const e = easeInOut(k);
+      const span = Math.exp(Math.log(s0) + (Math.log(s1) - Math.log(s0)) * e);
+      const left = c - (f0 + (f1 - f0) * e) * span;
+      view = k < 1 ? { start: left, end: left + span } : { ...to };
+      render();
+      if (k < 1) anim = requestAnimationFrame(step);
+    };
+    anim = requestAnimationFrame(step);
+  }
+
   // ---------- reader input ----------
-  const timeOfValue = () => start + Number(range.value) * DAY;
-  range.addEventListener("input", () => onSeek(timeOfValue(), { final: false }));
-  range.addEventListener("change", () => onSeek(timeOfValue(), { final: true }));
+  function setValueText() {
+    range.setAttribute("aria-valuetext", short() ? minuteText(now) : dayText(now));
+  }
+  const seek = (t, final) => {
+    onSeek(Math.min(target.end, Math.max(target.start, t)), { final });
+    setValueText();
+  };
+  range.addEventListener("input", () => seek(Number(range.value), false));
+  range.addEventListener("change", () => seek(Number(range.value), true));
   range.addEventListener("keydown", (e) => {
     const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, PageDown: -12, PageUp: 12 }[e.key];
     let t = null;
-    if (step) t = addMonths(now, step);
-    else if (e.key === "Home") t = start;
-    else if (e.key === "End") t = end;
+    if (step) t = short() ? now + Math.sign(step) * (Math.abs(step) === 1 ? DAY : 7 * DAY) : addMonths(now, step);
+    else if (e.key === "Home") t = target.start;
+    else if (e.key === "End") t = target.end;
     if (t == null) return;
     e.preventDefault();
-    onSeek(Math.min(end, Math.max(start, t)), { final: true });
+    seek(t, true);
   });
   // Space plays and pauses anywhere in the band; a focused button keeps its own Space.
   root.addEventListener("keydown", (e) => {
@@ -143,8 +251,7 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   function showTip(e) {
     if (!columns) return;
     const box = track.getBoundingClientRect();
-    const x = e.clientX - box.left;
-    const c0 = Math.round(x);
+    const c0 = Math.round(e.clientX - box.left);
     let best = -1;
     for (let c = Math.max(0, c0 - SNAP_PX); c <= Math.min(columns.length - 1, c0 + SNAP_PX); c++) {
       const i = columns[c];
@@ -154,7 +261,7 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
     const { title, line } = describe(best);
     tip.replaceChildren(h("p", { class: "tip-title" }, title), h("p", { class: "tip-quiet" }, line));
     tip.hidden = false;
-    const qx = (pct(catalog.t[best]) / 100) * width;
+    const qx = frac(catalog.t[best]) * width;
     const left = Math.min(width - tip.offsetWidth, Math.max(0, qx - tip.offsetWidth / 2));
     tip.style.transform = `translate(${left.toFixed(0)}px, ${-tip.offsetHeight - 8}px)`;
   }
@@ -173,31 +280,52 @@ export function createTimeline(root, { start, end, chipAt, onToggle, onSeek, onN
   });
   range.addEventListener("blur", hideTip);
 
+  buildAxis();
+  applyRange();
+  setValueText();
+
   // ---------- what the controller tells it ----------
   let readoutText = "";
-  let rangeDay = -1;
   return {
     setCatalog(next) {
       catalog = next;
-      drawTrace();
+      render();
     },
-    // mode "minute" reads to the minute (Northridge), otherwise to the month.
+    // `minute` reads to the minute (Northridge), otherwise to the month.
     setTime(t, { minute = false } = {}) {
       now = t;
       const text = minute ? minuteText(t) : monthText(t);
       if (text !== readoutText) readout.textContent = readoutText = text;
-      const day = Math.min(days, Math.max(0, Math.floor((t - start) / DAY)));
-      if (day !== rangeDay) {
-        rangeDay = day;
-        range.value = day;
-        range.setAttribute("aria-valuetext", longDayText(t));
-      }
+      range.value = t;
+      if (!playing) setValueText();
       if (width) placeHead();
     },
     setPlaying(on) {
+      playing = on;
       play.setAttribute("aria-label", on ? "Pause" : "Play");
       play.replaceChildren(on ? PAUSE_GLYPH() : PLAY_GLYPH());
       root.toggleAttribute("data-playing", on);
+      if (!on) setValueText();
+    },
+    // The span of time the track shows; the trace, playhead, chip, axis and range follow it.
+    setWindow(next) {
+      if (next.start === target.start && next.end === target.end) return;
+      const from = { ...view };
+      target = { start: next.start, end: next.end };
+      cancelAnimationFrame(anim);
+      buildAxis();
+      applyRange();
+      if (!playing) setValueText();
+      if (motion.matches || !width) {
+        view = { ...target };
+        render();
+      } else animateTo(from, target);
+    },
+    setChip(pressed) {
+      chip.setAttribute("aria-pressed", String(pressed));
+    },
+    announce(text) {
+      status.textContent = text;
     },
   };
 }

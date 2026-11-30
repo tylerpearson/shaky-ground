@@ -254,7 +254,7 @@ def main(only=None):
     for name in only or [*LAYERS, "faults"]:
         t = time.time()
         sources[name] = fetch_faults() if name == "faults" else fetch_cgs(name)
-        sources[name]["fetched"] = datetime.now(timezone.utc).date().isoformat()
+        sources[name]["fetched"] = config.today()
         print(f"{name}: {sources[name]['count']:,} features ({time.time() - t:.0f}s)", flush=True)
         src_path.write_text(json.dumps(sources, indent=1) + "\n")
 

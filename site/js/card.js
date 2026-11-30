@@ -1,55 +1,66 @@
 // One building in words, in the receipt layout of docs/design.md section 8: era swatch, year
-// built, address; then the zones it stands in and a retrofit permit when one is on record.
-// The block panel uses a receipt twice (oldest, newest); the single-building card uses it
-// once. Pure renderers: no map, store or bus. Wording comes from format.js, so the framing
-// rule holds (zones and eras, never verdicts; a retrofit record is only a permit).
+// built, address; then the zones it stands in and a retrofit permit when one is on record,
+// each linked to the Method section that defines it. The block panel uses a receipt for the
+// selected building and for the oldest and newest; the single-building card uses it once.
+// Pure renderers: no map, store or bus. Wording comes from format.js, so the framing rule
+// holds (zones and eras, never verdicts; a retrofit record is only a permit).
 import { h } from "./dom.js";
 import { eraColor } from "./era.js";
-import { builtWords, count, feet, retrofitWords, zoneWords } from "./format.js";
+import { builtWords, count, feet, retrofitTerm, retrofitWords, zoneTerms, zoneWords } from "./format.js";
 
 // The City's own records, which are where a permit's status lives (data/raw/retrofits.meta.json,
 // lookup.propertyActivityReport). Only LADBS permits are joined, so only City of LA buildings
 // carry `rt`.
 const LADBS_RECORDS = "https://www.ladbsservices2.lacity.org/OnlineServices/?service=plr";
 
-// "Liquefaction zone · Retrofit permit (soft-story)", each phrase kept whole when the line wraps.
-export const groundWords = (building) => [...zoneWords(building.flags), retrofitWords(building.rt)].filter(Boolean);
-const groundLine = (building) => groundWords(building).flatMap((words, i) => [i ? " · " : null, h("span", {}, words)]);
+// "Liquefaction zone", "Soft-story retrofit permit issued 2018": the plain words, for
+// tooltips and spoken labels.
+export const groundWords = (building) =>
+  [...zoneWords(building.flags), retrofitWords(building.rt, building.ry)].filter(Boolean);
+
+// The same words as links. block.css keeps each phrase whole when the line wraps and draws the
+// dot between two phrases on one line.
+const groundLine = (building) => [...zoneTerms(building.flags), retrofitTerm(building.rt, building.ry)]
+  .filter(Boolean)
+  .map(({ text, href }) => h("a", { class: "term", href }, text));
 
 // The year as the receipt prints it: "1926", or the words for a missing year.
 const yearText = (building, long) => (building.yb ? String(building.yb) : builtWords(null, { long }));
 
-// The City's records, where a permit's status and every other permit on a parcel live.
-export function recordsLink() {
-  return h("a", { class: "receipt-link", href: LADBS_RECORDS, target: "_blank", rel: "noopener" }, "LADBS property records");
-}
+// "34 ft · 12 units", or null when neither is known. Units only where the record has them
+// (a parcel's primary footprint).
+const factsLine = (building) =>
+  [feet(building.h), building.u > 1 && `${count(building.u)} units`].filter(Boolean).join(" · ") || null;
 
-// label: "Oldest" / "Newest" or none. long: say "Year not recorded" for a missing year.
-// addressAs: a ready node for the address (a button in the block panel, a heading in the card).
-export function renderReceipt(building, { label = null, long = false, addressAs = null } = {}) {
+/**
+ * renderReceipt(building, options)
+ *   label      "Selected", "Oldest", "Newest" or none
+ *   long       say "Year not recorded" for a missing year
+ *   addressAs  a ready node for the address (a button in the block panel, a heading in the card)
+ *   facts      add the height and units line
+ *   records    add the LADBS records link when the building has a retrofit permit
+ */
+export function renderReceipt(building, { label = null, long = false, addressAs = null, facts = false, records = false } = {}) {
   const address = addressAs ?? h("span", { class: "receipt-addr" }, building.addr ?? "Address not recorded");
+  const factText = facts && factsLine(building);
   return h("div", { class: "receipt", "data-noyear": building.yb ? null : "" },
     label && h("p", { class: "receipt-label" }, label),
     h("p", { class: "receipt-main" },
       h("i", { class: "swatch", style: `background:${eraColor(building.era)}`, "aria-hidden": "true" }),
       h("b", { class: "receipt-year" }, yearText(building, long)),
       address),
-    h("p", { class: "receipt-ground" }, groundLine(building)));
+    factText && h("p", { class: "receipt-facts" }, factText),
+    h("p", { class: "receipt-ground" }, groundLine(building)),
+    records && building.rt ? h("p", { class: "receipt-link" },
+      h("a", { href: LADBS_RECORDS, target: "_blank", rel: "noopener" }, "LADBS property records")) : null);
 }
-
-// "34 ft · 12 units", or null when neither is known.
-const factsLine = (building) =>
-  [feet(building.h), building.u > 1 && `${count(building.u)} units`].filter(Boolean).join(" · ") || null;
 
 // The single-building card: a searched address with no block, or a clicked building outside
 // any block.
 export function renderCard(building) {
   const place = [building.addr ?? "Address not recorded", building.city].filter(Boolean).join(", ");
-  const receipt = renderReceipt(building, {
-    long: true,
+  return h("div", { class: "card" }, renderReceipt(building, {
+    long: true, facts: true, records: true,
     addressAs: h("h2", { class: "receipt-addr panel-title", tabindex: "-1" }, place),
-  });
-  const facts = factsLine(building);
-  if (facts) receipt.insertBefore(h("p", { class: "receipt-facts" }, facts), receipt.lastChild);
-  return h("div", { class: "card" }, receipt, building.rt ? recordsLink() : null);
+  }));
 }

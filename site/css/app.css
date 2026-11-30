@@ -10,18 +10,20 @@
   --band: #131426; --band-ink: #eaebf1; --band-ink-2: #a2a3b1; --band-rule: #353647; --band-trace: #65677a;
   --signal: #ed4423; --on-signal: #131426;
   --era-0: #121337; --era-1: #2a2776; --era-2: #4543ae; --era-3: #666cc8; --era-4: #8c95dc; --era-none: #baafa4;
-  --zone-liq: #00829e; --zone-liq-opacity: 0.45; --zone-liq-tint: #85c0ce; --zone-liq-line: #03697b;
-  --zone-slide: #dca81c; --zone-slide-opacity: 0.55; --zone-slide-tint: #e5c97e; --zone-slide-line: #93690d;
+  --zone-liq: #00829e; --zone-liq-opacity: 0.32; --zone-liq-tint: #a4ceda; --zone-liq-line: #03697b;
+  --zone-slide: #dca81c; --zone-slide-opacity: 0.42; --zone-slide-tint: #e8d39a; --zone-slide-line: #93690d;
   --zone-ap: #131426; --zone-ap-opacity: 0.1; --zone-ap-tint: #dbdce1; --zone-ap-line: #131426;
+  --select: #ffffff; --context: #dcdde6;
+  --edge: rgb(19 20 38 / 0.35); /* inset line for swatches too light to hold 3:1 on the ground */
   --hatch: repeating-linear-gradient(135deg, var(--ink-3) 0 1px, transparent 1px 5.66px);
-  --map-water: #d5d9e1; --map-park: #e4ece5; --map-road: #fdfdff;
+  --map-water: #c3c9d6; --map-park: #e4ece5; --map-road: #fdfdff;
   --font: "Archivo", "Helvetica Neue", Arial, sans-serif;
   --wdth-display: 62%; --wdth-tight: 80%; --wdth-text: 100%;
   --t-11: 0.6875rem; --t-12: 0.75rem; --t-14: 0.875rem; --t-16: 1rem; --t-20: 1.25rem; --t-28: 1.75rem; --t-40: 2.5rem; --t-56: 3.5rem;
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px; --s-7: 48px; --s-8: 64px;
   --radius: 2px; --shadow: 0 8px 24px rgb(19 20 38 / 0.14); --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --t-fast: 120ms; --t-move: 240ms; --t-slow: 480ms;
-  --rail-w: 384px; --band-h: 96px; --panel-h: 304px; --card-h: 168px; --gutter: 16px;
+  --rail-w: 384px; --band-h: 96px; --panel-h: 320px; --card-h: 168px; --gutter: 16px;
   --z-map: 0; --z-overlay: 10; --z-panel: 20; --z-band: 30; --z-dropdown: 40; --z-tooltip: 50;
 }
 /* The narrow stage stacks the block panel's receipts under its strips (block.css), so the
@@ -41,7 +43,15 @@ body {
 button, input { font: inherit; font-stretch: inherit; color: inherit; }
 button { padding: var(--s-1) var(--s-2); border: 1px solid currentColor; border-radius: var(--radius); background: none; cursor: pointer; }
 a { color: inherit; text-underline-offset: 2px; }
-:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* The first stop on the page: hidden until focused. */
+.skip {
+  position: fixed; top: var(--s-2); left: var(--s-2); z-index: calc(var(--z-tooltip) + 1);
+  padding: var(--s-2) var(--s-3); background: var(--raised); border: 1px solid var(--ink); border-radius: var(--radius);
+  font-weight: 600; text-decoration: none;
+}
+.skip:not(:focus) { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
@@ -75,6 +85,7 @@ body {
   margin: 0; text-transform: uppercase; letter-spacing: 0;
   font: 800 var(--t-56) / 0.88 var(--font); font-stretch: var(--wdth-display);
 }
+.title a { display: block; color: inherit; text-decoration: none; }
 .title span { display: block; }
 .title span:first-child { padding-bottom: 0.08em; border-bottom: 1px solid var(--ink); }
 .title span:last-child { padding: 0.12em 0 0 0.5em; }
@@ -104,8 +115,15 @@ body {
 /* ---------- map ---------- */
 .map-frame { position: absolute; inset: 0; background: var(--ground); }
 #map { position: absolute; inset: 0; z-index: var(--z-map); font: inherit; }
+/* Inset ring: the canvas fills the frame, so an outside ring would be clipped. */
+#map .maplibregl-canvas:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
 .map-off { margin: 0; padding: var(--s-5); max-width: 32ch; }
-[data-nomap] :is(.search, .key, .band, .map-ramp) { display: none; }
+/* No map (no WebGL) or no data: the search, the key and the replay have nothing to act on. */
+/* #band by id: replay.css sets its display on the id. */
+:is([data-nomap], [data-nodata]) :is(.search, .key, #band, .map-ramp) { display: none; }
+body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* no band, no row for it */
+/* The error the rail shows when the data does not load: its retry is the base button. */
+.rail-body > p > button { margin-left: var(--s-2); }
 .map-ramp { display: none; }
 
 .maplibregl-map { font: inherit; }
@@ -113,9 +131,10 @@ body {
 .maplibregl-ctrl-group:not(:empty) { border-radius: var(--radius); box-shadow: none; border: 1px solid var(--rule); background: var(--ground); }
 .maplibregl-ctrl-group button { border-radius: 0; }
 .maplibregl-ctrl-group button + button { border-top-color: var(--rule); }
-.maplibregl-ctrl-group button:focus-visible { box-shadow: none; outline: 2px solid var(--signal); outline-offset: 2px; }
+.maplibregl-ctrl-group button:focus-visible { box-shadow: none; outline: 2px solid var(--ink); outline-offset: 2px; }
 .maplibregl-ctrl-attrib { font-size: var(--t-11); }
 .maplibregl-ctrl-attrib.maplibregl-compact { border-radius: var(--radius); background: var(--ground); color: var(--ink-2); }
+.maplibregl-ctrl-attrib.maplibregl-compact-show { background: var(--raised); }
 .maplibregl-cooperative-gesture-screen { font: 600 var(--t-16) / 1.3 var(--font); }
 
 /* ---------- key ---------- */
@@ -125,7 +144,7 @@ body {
   font-size: var(--t-12); line-height: 1.35;
 }
 .ramp { --sw: 40px; --sh: 10px; width: calc(var(--sw) * 5); }
-.ramp-swatches { display: flex; }
+.ramp-swatches { display: flex; outline: 1px solid var(--edge); outline-offset: -1px; }
 .ramp-swatches i { width: var(--sw); height: var(--sh); }
 .ramp-ticks { position: relative; display: block; height: 1.2em; margin-top: var(--s-1); color: var(--ink-2); }
 .ramp-ticks span { position: absolute; top: 0; left: calc(var(--sw) * var(--i)); transform: translateX(-50%); }
@@ -140,10 +159,10 @@ body {
 .key .swatch[data-zone="liq"] { background: var(--zone-liq-tint); border-color: var(--zone-liq-line); }
 .key .swatch[data-zone="sl"] { background: var(--zone-slide-tint); border-color: var(--zone-slide-line); }
 .key .swatch[data-zone="ap"] { background: var(--zone-ap-tint); border: 1px dashed var(--zone-ap-line); }
-.key .swatch[data-zone="none"] { background: var(--era-none); }
-.zone-switch { transition: color var(--t-fast) var(--ease); }
+.key .swatch[data-zone="none"] { background: var(--era-none); border-color: var(--edge); }
+.zone-switch { cursor: pointer; transition: color var(--t-fast) var(--ease); }
 .zone-switch[aria-checked="false"] { color: var(--ink-3); }
-.zone-switch[aria-checked="false"] .swatch { background: none; border: 1px solid var(--rule); }
+.zone-switch[aria-checked="false"] .swatch { background: none; border: 1px solid var(--ink-3); }
 
 /* ---------- tooltip ---------- */
 .tip {
@@ -174,33 +193,39 @@ body {
   /* The rail and the stage dissolve; their children become items of the page column. */
   .rail, .stage, .rail-body { display: contents; }
 
-  .title { order: 1; display: flex; align-items: flex-start; gap: 0.22em; margin: var(--gutter) var(--gutter) 0; }
+  .axis { font-size: var(--t-12); }
+  .title { order: 1; margin: var(--gutter) var(--gutter) 0; }
   .title span:first-child { padding-bottom: 0.06em; }
   .title span:last-child { padding: 0; margin-top: 0.12em; }
+  .title a { display: flex; align-items: flex-start; gap: 0.22em; }
   .rail-body > .headline { order: 2; margin: var(--s-4) var(--gutter) 0; }
   .search { order: 3; margin: var(--s-4) var(--gutter) 0; }
 
-  .map-frame { order: 4; position: relative; inset: auto; flex: none; height: 56svh; min-height: 320px; margin-top: var(--s-4); }
+  /* The frame is its own stack: the ramp sits over the canvas and under MapLibre's controls
+     (z-index 2), so the opened attribution covers the ramp. */
+  .map-frame { order: 4; position: relative; inset: auto; flex: none; height: 56svh; min-height: 320px; margin-top: var(--s-4); isolation: isolate; }
+  body[data-drawer] .map-frame { height: 44svh; min-height: 0; }
+  #map { z-index: auto; }
   .map-ramp {
-    display: block; position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: var(--z-overlay);
+    display: block; position: absolute; left: var(--s-2); bottom: var(--s-2); z-index: 1;
     padding: 6px var(--s-2) 2px; background: var(--ground); border-radius: var(--radius);
   }
   .map-ramp .ramp { --sw: 28px; --sh: 8px; }
 
-  .band { order: 5; flex: none; }
-
   .drawer {
-    order: 6; position: static; flex: none; height: auto; overflow: visible; transform: none; visibility: visible;
+    order: 5; position: static; flex: none; height: auto; overflow: visible; transform: none; visibility: visible;
     box-shadow: none; transition: none; scroll-margin-top: var(--s-2);
   }
   .drawer[data-view="card"] { height: auto; }
   .drawer:not([data-open]) { display: none; }
 
-  .key { order: 7; position: static; width: auto; padding: var(--s-4) var(--gutter) 0; border: 0; border-radius: 0; }
+  .key { order: 6; position: static; width: auto; padding: var(--s-4) var(--gutter); border: 0; border-radius: 0; }
   .key .ramp { display: none; }
   .key-rows { margin: 0; gap: 0 var(--s-4); }
   .key-row { min-height: 44px; }
   .key-rows .wide { order: 1; }
+
+  .band { order: 7; flex: none; }
 
   .rail-body > * { order: 8; margin-left: var(--gutter); margin-right: var(--gutter); }
   .rail-body > :last-child { margin-bottom: var(--s-6); }

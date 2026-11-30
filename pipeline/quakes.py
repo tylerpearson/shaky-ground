@@ -1,11 +1,16 @@
 """Build site/data/quakes.json: earthquakes around LA County, 1981 to 2025, for the replay.
 
+The window is Pacific calendar years (config.quake_window()): 1981-01-01 00:00 PST up to
+2026-01-01 00:00 PST.
+
 Locations come from the SCEDC Hauksson-Yang-Shearer relocated catalog (GrowClust /
 3D / 1D solutions) for the span it covers; USGS ComCat fills any later days. ComCat is
 also fetched for every year as a cross-check (unmatched events, magnitude agreement) and
 for place names in the report. Downloads are cached under data/raw/quakes/.
 
-Usage: python3 -I pipeline/quakes.py [--refresh]
+Usage: python3 -I pipeline/quakes.py [--refresh | --offline]
+  --offline uses cached downloads only; a ComCat year that is not cached is skipped, with a
+  warning, so its days after the HYS file ends stay empty.
 """
 import bisect
 import csv
@@ -45,10 +50,13 @@ UTC = timezone.utc
 
 # ---------- downloads ----------
 
-def download(url, dest, refresh=False):
-    """Fetch url to dest (atomic rename); reuse an existing file unless refresh."""
+def download(url, dest, refresh=False, offline=False):
+    """Fetch url to dest (atomic rename); reuse an existing file unless refresh. Offline, a
+    missing file is None."""
     if dest.exists() and not refresh:
         return dest
+    if offline:
+        return None
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_suffix(dest.suffix + ".part")
     req = urllib.request.Request(url, headers={"User-Agent": "shaky-ground-pipeline/1.0"})
@@ -66,8 +74,8 @@ def download(url, dest, refresh=False):
             time.sleep(5 * (attempt + 1))
 
 
-def comcat_year(year, refresh=False):
-    """ComCat CSV for one calendar year inside QUAKE_BBOX at QUAKE_MIN_MAG and above."""
+def comcat_year(year, refresh=False, offline=False):
+    """ComCat CSV for one UTC calendar year inside QUAKE_BBOX at QUAKE_MIN_MAG and above."""
     w, s, e, n = config.QUAKE_BBOX
     params = {
         "format": "csv", "eventtype": "earthquake", "orderby": "time-asc",
@@ -76,7 +84,7 @@ def comcat_year(year, refresh=False):
         "minmagnitude": config.QUAKE_MIN_MAG,
     }
     return download(f"{COMCAT_URL}?{urllib.parse.urlencode(params)}",
-                    RAW / "comcat" / f"{year}.csv", refresh)
+                    RAW / "comcat" / f"{year}.csv", refresh, offline)
 
 
 # ---------- parsing ----------
@@ -198,8 +206,8 @@ def report(events, pairs, lone_cc, lone_hys, seam, place_of):
     bands = Counter(min(int(e["mag"]), 6) for e in events)
     print("\nBy magnitude band: " + ", ".join(
         f"M{b}{'+' if b == 6 else ''}: {bands[b]}" for b in sorted(bands)))
-    years = Counter(datetime.fromtimestamp(e["t"], UTC).year for e in events)
-    print("By year: " + ", ".join(f"{y}:{years[y]}" for y in sorted(years)))
+    years = Counter(config.pacific_year(e["t"]) for e in events)
+    print("By year (Pacific): " + ", ".join(f"{y}:{years[y]}" for y in sorted(years)))
 
     ms = [e for e in events if iso(e["t"]).startswith("1994-01-17 12:30")
           and e["mag"] >= 6.5]
@@ -234,7 +242,6 @@ def columns(events, source):
         "t": [int(e["t"]) for e in events],
         "lon": [round(e["lon"], 4) for e in events],
         "lat": [round(e["lat"], 4) for e in events],
-        "depth": [round(e["depth"], 1) for e in events],
         "mag": [round(e["mag"], 1) for e in events],
     }
 
@@ -249,26 +256,33 @@ def write(events):
         return
     by_decade = {}
     for e in events:
-        by_decade.setdefault(datetime.fromtimestamp(e["t"], UTC).year // 10 * 10, []).append(e)
+        by_decade.setdefault(config.pacific_year(e["t"]) // 10 * 10, []).append(e)
     for dec, evs in sorted(by_decade.items()):
         path = config.SITE_DATA / f"quakes-{dec}.json"
         path.write_text(json.dumps(columns(evs, source), separators=(",", ":")))
         print(f"Wrote {path}")
 
 
-def main(refresh=False):
-    start = datetime(config.QUAKE_FROM, 1, 1, tzinfo=UTC).timestamp()
-    end = datetime(config.QUAKE_TO + 1, 1, 1, tzinfo=UTC).timestamp()
+def main(refresh=False, offline=False):
+    start, end = config.quake_window()
 
     print("HYS relocated catalog ...")
-    hys, last = parse_hys(download(HYS_URL, HYS_FILE, refresh))
+    path = download(HYS_URL, HYS_FILE, refresh, offline)
+    if path is None:
+        sys.exit(f"error: {HYS_FILE} is not cached (run without --offline)")
+    hys, last = parse_hys(path)
     seam = min(seam_of(last), end)
     hys = [e for e in hys if start <= e["t"] < seam]
 
     print("ComCat by year ...")
     comcat = []
-    for y in range(config.QUAKE_FROM, config.QUAKE_TO + 1):
-        comcat += parse_comcat(comcat_year(y, refresh))
+    first, final = (datetime.fromtimestamp(t, UTC).year for t in (start, end - 1))
+    for y in range(first, final + 1):     # UTC years spanning the Pacific window
+        path = comcat_year(y, refresh, offline)
+        if path is None:
+            print(f"  warning: ComCat {y} not cached; skipped (--offline)")
+            continue
+        comcat += parse_comcat(path)
     comcat = [e for e in comcat if start <= e["t"] < end]
 
     events = sorted(hys + [c for c in comcat if c["t"] >= seam], key=lambda e: e["t"])
@@ -281,4 +295,4 @@ def main(refresh=False):
 
 
 if __name__ == "__main__":
-    main(refresh="--refresh" in sys.argv[1:])
+    main(refresh="--refresh" in sys.argv[1:], offline="--offline" in sys.argv[1:])

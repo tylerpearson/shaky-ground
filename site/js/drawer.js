@@ -1,10 +1,13 @@
 // The drawer at the foot of the stage: one frame for the block panel and the building
 // card. This module is only the mechanics (which view, open or closed, reachable or
 // inert); app.css draws the frame and the slide, block.js supplies what goes inside.
+// While it is open, body[data-drawer] names the view, for the phone layout in app.css.
 const phone = matchMedia("(max-width: 820px)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
-export function createDrawer(el) {
+// frame: the map's frame. On the phone, opening scrolls it to the top of the viewport, so
+// the map and the drawer under it are seen together.
+export function createDrawer(el, { frame = null } = {}) {
   return {
     el,
     get isOpen() {
@@ -22,11 +25,13 @@ export function createDrawer(el) {
       if (label) el.setAttribute("aria-label", label);
       el.inert = false;
       el.dataset.open = "";
-      if (phone.matches) el.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "nearest" });
+      document.body.dataset.drawer = view;
+      if (phone.matches && frame) frame.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
     },
     // The content stays in place while the frame slides away.
     close() {
       delete el.dataset.open;
+      delete document.body.dataset.drawer;
       el.inert = true;
     },
   };

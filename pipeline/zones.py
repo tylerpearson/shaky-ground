@@ -9,11 +9,11 @@ data/build/zones/:
   faults.ndjson  USGS Quaternary fault traces props: n (name), age, slip, inf
 
 "Not evaluated" means outside every IW_Regulatory quad polygon whose ZoneType is "all" or
-"ll" (a Seismic Hazard Zone map was released); "ap" quads have only an Alquist-Priolo map,
-and quads absent from IW_Regulatory have no regulatory map. The noeval layer is drawn as
-nominal 7.5' quad rectangles, kept only where sampled county building centroids (every
-SAMPLE-th outline in data/raw/buildings.sqlite) fall not-evaluated, so empty mountain and
-ocean quads are not shaded.
+"ll" (a Seismic Hazard Zone map was released) and in no liquefaction or landslide zone; "ap"
+quads have only an Alquist-Priolo map, and quads absent from IW_Regulatory have no
+regulatory map. The noeval layer covers all unmapped ground, built or not: every nominal 7.5'
+quad cell meeting the clip box, less the parts the (axis-aligned rectangular) "all"/"ll" quad
+polygons cover. The map draws water above it.
 
 Fault props: age 0 historic, 1 latest Quaternary (<15 ka), 2 late Quaternary (<130 ka),
 3 undifferentiated Quaternary (<1.6 Ma); slip (mm/yr) 0 >5, 1 1-5, 2 0.2-1, 3 <0.2, omitted
@@ -35,10 +35,8 @@ Usage: python3 -I pipeline/zones.py [--limit-bbox=W,S,E,N]
 """
 import json
 import math
-import sqlite3
 import sys
 import time
-import zlib
 from array import array
 from collections import defaultdict
 from pathlib import Path
@@ -53,7 +51,6 @@ STEP = 0.002          # index cell size in degrees (~200 m)
 QUAD = 0.125          # a 7.5' quadrangle in degrees
 SHZ_TYPES = ("all", "ll")
 SIMPLIFY = 1e-5       # Douglas-Peucker tolerance in degrees for tile output
-SAMPLE = 4            # every Nth building outline is used to choose noeval quads
 FAULT_PAD = 0.05      # fault traces are cut to COUNTY_BBOX grown by this many degrees
 
 LAYER_BITS = (("liq", config.LIQ), ("slide", config.SLIDE), ("ap", config.AP))
@@ -137,9 +134,11 @@ class ZoneIndex:
         return bits
 
     def flags(self, lon, lat):
-        """OR of config.LIQ, SLIDE, AP and NOEVAL for a lon/lat point."""
+        """OR of config.LIQ, SLIDE, AP and NOEVAL for a lon/lat point. A liquefaction or
+        landslide zone is an evaluation, so it clears NOEVAL."""
         bits = self.raw_bits(lon, lat)
-        return (bits & ~EVAL) | (0 if bits & EVAL else config.NOEVAL)
+        evaluated = bits & (EVAL | config.LIQ | config.SLIDE)
+        return (bits & ~EVAL) | (0 if evaluated else config.NOEVAL)
 
 
 def load_zone_index(step=STEP):
@@ -277,47 +276,76 @@ def quad_code(lon, lat):
     return f"{lat_deg}{lon_deg}{'ABCDEFGH'[row]}{col + 1}"
 
 
-def quad_rect(code):
+def quad_box(code):
+    """(w, s, e, n) of a nominal 7.5' quad cell."""
     lat_deg, lon_deg = int(code[:2]), int(code[2:5])
     s = lat_deg + "ABCDEFGH".index(code[5]) * QUAD
     e = -(lon_deg + (int(code[6]) - 1) * QUAD)
-    w = e - QUAD
-    return [[[w, s], [e, s], [e, s + QUAD], [w, s + QUAD], [w, s]]]
+    return (e - QUAD, s, e, s + QUAD)
 
 
-def sample_buildings(clip):
-    """Yield one vertex of every SAMPLE-th building outline inside `clip`."""
-    if not config.BUILDING_STORE.exists():
-        return
-    db = sqlite3.connect(f"file:{config.BUILDING_STORE}?mode=ro", uri=True)
-    for (blob,) in db.execute("SELECT data FROM b WHERE oid % ? = 0", (SAMPLE,)):
-        g = json.loads(zlib.decompress(blob))["g"]
-        x, y = next(geo.rings_of(g))[0][0]
-        if geo.in_bbox((x, y), clip):
-            yield x, y
-    db.close()
+def subtract_box(box, cut):
+    """The parts of rectangle `box` outside rectangle `cut`, as up to four rectangles."""
+    w, s, e, n = box
+    cw, cs, ce, cn = cut
+    if cw >= e or ce <= w or cs >= n or cn <= s:
+        return [box]
+    out = []
+    if cs > s:
+        out.append((w, s, e, cs))
+    if cn < n:
+        out.append((w, cn, e, n))
+    lo, hi = max(s, cs), min(n, cn)
+    if cw > w:
+        out.append((w, lo, cw, hi))
+    if ce < e:
+        out.append((ce, lo, e, hi))
+    return out
 
 
-def noeval_features(idx, clip):
-    names = {q["properties"]["USGSCode"]: q["properties"]["CELL_NAME"] for q in read_features("quads")}
-    counts = defaultdict(int)
-    for x, y in sample_buildings(clip):
-        if idx.flags(x, y) & config.NOEVAL:
-            counts[quad_code(x, y)] += 1
-    for code in sorted(counts):
-        props = {"code": code, "q": names[code]} if code in names else {"code": code}
-        yield {"type": "Feature", "properties": props,
-               "geometry": {"type": "Polygon", "coordinates": quad_rect(code)}}
+def mapped_boxes(quads):
+    """Bboxes of the "all"/"ll" quad polygons, which must be axis-aligned rectangles, snapped
+    to whole arc-seconds (CGS corners sit a few micro-degrees off the nominal grid)."""
+    boxes = []
+    for q in shz_quads(quads):
+        b = geo.bbox(q["geometry"])
+        ring = next(geo.rings_of(q["geometry"]))[0]
+        if any(x not in (b[0], b[2]) and y not in (b[1], b[3]) for x, y in ring):
+            raise ValueError(f"quad {q['properties']['USGSCode']} is not a rectangle")
+        boxes.append(tuple(round(v * 3600) / 3600 for v in b))
+    return boxes
+
+
+def _rect(b):
+    w, s, e, n = (round(v, 6) for v in b)
+    return [[[w, s], [e, s], [e, n], [w, n], [w, s]]]
+
+
+def noeval_features(clip):
+    """Every nominal quad cell meeting `clip`, less its SHZ-mapped parts; props code, q."""
+    quads = read_features("quads")
+    names = {q["properties"]["USGSCode"]: q["properties"]["CELL_NAME"]
+             for q in quads if q["properties"]["ZoneType"] not in SHZ_TYPES}
+    mapped = mapped_boxes(quads)
+    w, s, e, n = clip
+    for gx in range(math.floor(w / QUAD), math.ceil(e / QUAD)):
+        for gy in range(math.floor(s / QUAD), math.ceil(n / QUAD)):
+            code = quad_code((gx + 0.5) * QUAD, (gy + 0.5) * QUAD)
+            parts = [quad_box(code)]
+            for cut in mapped:
+                parts = [p for part in parts for p in subtract_box(part, cut)]
+            if not parts:
+                continue
+            props = {"code": code, "q": names[code]} if code in names else {"code": code}
+            geom = ({"type": "Polygon", "coordinates": _rect(parts[0])} if len(parts) == 1
+                    else {"type": "MultiPolygon", "coordinates": [_rect(p) for p in parts]})
+            yield {"type": "Feature", "properties": props, "geometry": geom}
 
 
 def main(clip=config.COUNTY_BBOX):
-    t = time.time()
-    idx = load_zone_index()
-    print(f"zone index: {len(idx.full):,} full cells, {len(idx.mixed):,} edge cells "
-          f"({time.time() - t:.1f}s)", flush=True)
     for name, feats in (("liq", zone_features("liq", clip)), ("slide", zone_features("slide", clip)),
                         ("ap", zone_features("ap", clip)), ("faults", fault_features(clip)),
-                        ("noeval", noeval_features(idx, clip))):
+                        ("noeval", noeval_features(clip))):
         t = time.time()
         print(f"{name}: {write_ndjson(name, feats):,} features ({time.time() - t:.1f}s)", flush=True)
 

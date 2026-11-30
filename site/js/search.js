@@ -1,12 +1,16 @@
 // Address search over the sharded index (docs/architecture.md, Search). The field is an ARIA
 // combobox (index.html): focus stays in the input while the arrow keys move the active
 // option, which screen readers follow through aria-activedescendant. Enter picks, Escape
-// closes the list. The pick goes to onPick as a building record.
+// closes the list, and a visually hidden status beside the list says how many addresses it
+// holds. The pick goes to onPick as a building record. The field also mirrors the selection
+// made elsewhere (show).
 import { h } from "./dom.js";
 import { UNKNOWN_LABEL, eraColor } from "./era.js";
+import { zipOf } from "./data.js";
 
 const LIMIT = 8;
 const MIN_CHARS = 2;
+const NONE = "No address found";
 
 // Spelled-out words to the assessor's abbreviations, so "100 North Brand Boulevard" finds
 // "100 N Brand Blvd". A direction is only the first word of the street with more after it
@@ -18,10 +22,21 @@ const SUFFIX = {
   court: "ct", circle: "cir", terrace: "ter", parkway: "pkwy", highway: "hwy",
 };
 
-const fold = (text) => text.toLowerCase().replace(/#.*$/, "").replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+// What an address copied from elsewhere carries that the index does not: a unit with its
+// value anywhere, and a trailing state, country and ZIP.
+const UNIT = /(?:#|\b(?:apt|unit|ste|suite)\b\.?)\s*#?\s*[a-z0-9-]*/g;
+const TAIL = /^(?:\d{5}(?:-\d{4})?|ca|california|usa)$/;
 
-function normalize(text) {
-  const words = fold(text).split(" ");
+function clean(text) {
+  const words = text.toLowerCase().replace(UNIT, " ").split(/[\s,]+/).filter(Boolean);
+  while (words.length > 1 && TAIL.test(words.at(-1).replace(/\./g, ""))) words.pop();
+  return words.join(" ");
+}
+
+const fold = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+
+function normalize(folded) {
+  const words = folded.split(" ");
   let first = 0; // the street's first word, after the house number
   while (first < words.length - 1 && /^\d+$/.test(words[first])) first++;
   return words.map((w, i) => {
@@ -30,44 +45,90 @@ function normalize(text) {
   }).join(" ");
 }
 
-// Folded "{address} {city}" per record, built once per shard.
+const houseNumber = (addr) => parseInt(addr ?? "", 10);
+const labelOf = (record) => [record.addr, record.city].filter(Boolean).join(", ");
+
+// Folded "{address} {city}" per record, without the unit, built once per shard.
 const keys = new WeakMap();
 function keysOf(records) {
-  if (!keys.has(records)) keys.set(records, records.map((r) => fold(`${r.addr} ${r.city ?? ""}`)));
+  if (!keys.has(records)) {
+    keys.set(records, records.map((r) => fold(`${(r.addr ?? "").replace(/\s*#\s*\S+/, "")} ${r.city ?? ""}`)));
+  }
   return keys.get(records);
 }
 
-// Addresses that start with the query first; then, from three characters, ones that have it
-// at the start of a word ("colorado blvd" finds every house on it).
+// Every record whose address starts with the query, or, from three characters, has it at
+// the start of a word ("colorado blvd" finds every house on it). A "<number> <street>"
+// query whose number is not on the street lists the nearest numbers on it instead, the
+// street's direction optional ("100 main st" finds "100 N Main St").
 function match(records, q) {
   const all = keysOf(records);
   const found = [];
-  for (let i = 0; i < all.length && found.length < LIMIT; i++) if (all[i].startsWith(q)) found.push(records[i]);
-  if (q.length >= 3) {
-    const inner = ` ${q}`;
-    for (let i = 0; i < all.length && found.length < LIMIT; i++) {
-      if (!all[i].startsWith(q) && all[i].includes(inner)) found.push(records[i]);
-    }
+  for (let i = 0; i < all.length; i++) {
+    if (all[i].startsWith(q) || (q.length >= 3 && all[i].includes(` ${q}`))) found.push(records[i]);
   }
-  return found;
+  const numbered = q.match(/^(\d+) (\D.*)$/);
+  if (!numbered || found.some((r) => houseNumber(r.addr) === Number(numbered[1]))) return found;
+  const [, number, street] = numbered;
+  const near = [];
+  for (let i = 0; i < all.length; i++) {
+    const rest = all[i].replace(/^[\d ]+(?=\D)/, ""); // the street and city, with any direction
+    const onStreet = rest.startsWith(street) || rest.replace(/^[nsew] /, "").startsWith(street);
+    if (onStreet && Number.isFinite(houseNumber(records[i].addr))) near.push(records[i]);
+  }
+  const distance = (r) => Math.abs(houseNumber(r.addr) - Number(number));
+  return unique(near.sort((a, b) => distance(a) - distance(b))).slice(0, LIMIT);
+}
+
+// One record per label and block.
+function unique(records) {
+  const seen = new Set();
+  return records.filter((r) => {
+    const id = `${labelOf(r)}|${r.blk}`;
+    return !seen.has(id) && seen.add(id);
+  });
+}
+
+// The exact house number first, then house numbers in order, then the label; one row per
+// label and block.
+function rank(records, q) {
+  const wanted = parseInt(q, 10);
+  const order = (r) => {
+    const n = houseNumber(r.addr);
+    return [n === wanted ? 0 : 1, Number.isFinite(n) ? n : Infinity];
+  };
+  const sorted = records
+    .map((r) => ({ r, o: order(r), label: labelOf(r) }))
+    .sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1] || a.label.localeCompare(b.label))
+    .map(({ r }) => r);
+  return unique(sorted).slice(0, LIMIT);
 }
 
 // The query as typed and with its words abbreviated: the roll mostly abbreviates
-// ("Colorado Blvd") but not always ("1000 Lake Street"), so both are tried, typed first.
+// ("Colorado Blvd") but not always ("1000 Lake Street"), so both are tried.
 async function lookup(text, data) {
-  const queries = [...new Set([fold(text), normalize(text)])].filter((q) => q.length >= MIN_CHARS);
-  const found = [];
+  const typed = fold(clean(text));
+  const queries = [...new Set([typed, normalize(typed)])].filter((q) => q.length >= MIN_CHARS);
+  if (!queries.length) return null;
+  const found = new Set();
   for (const q of queries) {
     const records = await data.searchEntries(q).catch(() => []);
-    for (const r of match(records, q)) if (found.length < LIMIT && !found.includes(r)) found.push(r);
+    for (const r of match(records, q)) found.add(r);
   }
-  return found;
+  return rank([...found], typed);
 }
 
+/**
+ * initSearch({ input, list, onPick, data }) -> { show(text) }
+ *   show(text)  puts the selected building's "address, City" in the field, or empties it
+ *               (null), without searching
+ */
 export function initSearch({ input, list, onPick, data }) {
   let matches = [];
   let active = -1;
   let latest = 0; // only the newest query's results are shown
+  const status = h("p", { class: "sr-only", role: "status" });
+  list.after(status);
 
   const optionId = (i) => `${list.id}-${i}`;
   const setOpen = (isOpen) => {
@@ -83,34 +144,47 @@ export function initSearch({ input, list, onPick, data }) {
     setOpen(false);
   };
 
-  const row = (record, i) => h("li", {
-    id: optionId(i), role: "option", "aria-selected": String(i === active), class: i === active ? "active" : null,
-    onmousedown: (e) => {
-      e.preventDefault(); // keep focus in the input
-      pick(i);
+  const row = (record, i, withZip) => {
+    const zip = withZip && record.blk ? ` ${zipOf(record.blk)}` : "";
+    const city = record.city ? `${record.city}${zip}` : zip.trim();
+    const built = record.yb ? `built ${record.yb}` : "year not recorded";
+    return h("li", {
+      id: optionId(i), role: "option", "aria-selected": String(i === active), class: i === active ? "active" : null,
+      "aria-label": [record.addr, city, built].filter(Boolean).join(", "),
+      onmousedown: (e) => {
+        e.preventDefault(); // keep focus in the input
+        pick(i);
+      },
+      onmousemove: () => {
+        if (active !== i) {
+          active = i;
+          render();
+        }
+      },
     },
-    onmousemove: () => {
-      if (active !== i) {
-        active = i;
-        render();
-      }
-    },
-  },
-  h("span", { class: "q-place" }, record.addr, record.city && h("span", { class: "q-city" }, `, ${record.city}`)),
-  h("span", { class: "q-year" },
-    h("i", { class: "swatch", style: `background:${eraColor(record.era)}`, "aria-hidden": "true" }),
-    record.yb ?? UNKNOWN_LABEL));
+    h("span", { class: "q-place" }, record.addr, city && h("span", { class: "q-city" }, `, ${city}`)),
+    h("span", { class: "q-year", "aria-hidden": "true" },
+      h("i", { class: "swatch", style: `background:${eraColor(record.era)}` }),
+      record.yb ?? UNKNOWN_LABEL));
+  };
 
   const render = () => {
-    list.replaceChildren(...matches.map(row));
-    setOpen(matches.length > 0);
+    const labels = matches.map(labelOf);
+    const shared = (i) => labels.indexOf(labels[i]) !== labels.lastIndexOf(labels[i]);
+    list.replaceChildren(...(matches.length
+      ? matches.map((record, i) => row(record, i, shared(i)))
+      : [h("li", { class: "q-none", role: "none" }, NONE)]));
+    setOpen(true);
     list.querySelector(".active")?.scrollIntoView({ block: "nearest" });
+  };
+  const announce = () => {
+    status.textContent = !matches.length ? NONE : matches.length === 1 ? "1 address" : `${matches.length} addresses`;
   };
 
   const pick = (i) => {
     const record = matches[i];
     if (!record) return;
-    input.value = [record.addr, record.city].filter(Boolean).join(", ");
+    input.value = labelOf(record);
     matches = [];
     close();
     onPick(record);
@@ -120,9 +194,15 @@ export function initSearch({ input, list, onPick, data }) {
     const ticket = ++latest;
     const found = await lookup(input.value, data);
     if (ticket !== latest) return;
-    matches = found;
+    matches = found ?? [];
     active = matches.length ? 0 : -1;
+    if (!found) {
+      status.textContent = "";
+      setOpen(false);
+      return;
+    }
     render();
+    announce();
   });
 
   input.addEventListener("keydown", (e) => {
@@ -138,6 +218,7 @@ export function initSearch({ input, list, onPick, data }) {
     const moves = { ArrowDown: Math.min(active + 1, last), ArrowUp: Math.max(active - 1, 0) };
     if (e.key in moves) {
       e.preventDefault();
+      if (!matches.length) return;
       active = moves[e.key];
       render();
     } else if (e.key === "Enter") {
@@ -150,4 +231,13 @@ export function initSearch({ input, list, onPick, data }) {
   });
 
   input.addEventListener("blur", close);
+
+  return {
+    show(text) {
+      input.value = text ?? "";
+      matches = [];
+      status.textContent = "";
+      close();
+    },
+  };
 }

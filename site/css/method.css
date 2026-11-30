@@ -36,6 +36,8 @@ body.method {
 .method-figures div:last-child { border-bottom: 1px solid var(--rule); }
 .method-figures dt { color: var(--ink-2); }
 .method-figures dd { margin: 0; text-align: right; font-weight: 600; }
+/* A row counted inside the row above it: indented label, same hairline. */
+.method-figures .method-sub dt { padding-left: var(--s-4); }
 
 .method-eras { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); margin: 0 0 var(--s-4); padding: 0; list-style: none; }
 .method-eras li { display: flex; align-items: center; gap: var(--s-2); margin: 0; }

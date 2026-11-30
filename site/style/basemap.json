@@ -14,7 +14,7 @@
         "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
       ],
       "tileSize": 512,
-      "maxzoom": 14,
+      "maxzoom": 12,
       "attribution": "<a href=\"https://registry.opendata.aws/terrain-tiles/\" target=\"_blank\">Terrain Tiles</a> (Mapzen, AWS Open Data)"
     },
     "hillshade-dem": {
@@ -24,7 +24,7 @@
         "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
       ],
       "tileSize": 512,
-      "maxzoom": 15
+      "maxzoom": 12
     }
   },
   "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
@@ -53,72 +53,6 @@
       "type": "background",
       "paint": {
         "background-color": "#f1f2f6"
-      }
-    },
-    {
-      "id": "water",
-      "type": "fill",
-      "source": "openmaptiles",
-      "source-layer": "water",
-      "filter": [
-        "all",
-        [
-          "match",
-          [
-            "geometry-type"
-          ],
-          [
-            "MultiPolygon",
-            "Polygon"
-          ],
-          true,
-          false
-        ],
-        [
-          "!=",
-          [
-            "get",
-            "brunnel"
-          ],
-          "tunnel"
-        ]
-      ],
-      "paint": {
-        "fill-color": "#d5d9e1"
-      }
-    },
-    {
-      "id": "waterway",
-      "type": "line",
-      "source": "openmaptiles",
-      "source-layer": "waterway",
-      "filter": [
-        "match",
-        [
-          "geometry-type"
-        ],
-        [
-          "LineString",
-          "MultiLineString"
-        ],
-        true,
-        false
-      ],
-      "paint": {
-        "line-color": "#d5d9e1",
-        "line-width": [
-          "interpolate",
-          [
-            "linear"
-          ],
-          [
-            "zoom"
-          ],
-          13,
-          1,
-          16,
-          2
-        ]
       }
     },
     {
@@ -154,6 +88,72 @@
         "hillshade-exaggeration": 0.35,
         "hillshade-illumination-direction": 315,
         "hillshade-illumination-anchor": "map"
+      }
+    },
+    {
+      "id": "water",
+      "type": "fill",
+      "source": "openmaptiles",
+      "source-layer": "water",
+      "filter": [
+        "all",
+        [
+          "match",
+          [
+            "geometry-type"
+          ],
+          [
+            "MultiPolygon",
+            "Polygon"
+          ],
+          true,
+          false
+        ],
+        [
+          "!=",
+          [
+            "get",
+            "brunnel"
+          ],
+          "tunnel"
+        ]
+      ],
+      "paint": {
+        "fill-color": "#c3c9d6"
+      }
+    },
+    {
+      "id": "waterway",
+      "type": "line",
+      "source": "openmaptiles",
+      "source-layer": "waterway",
+      "filter": [
+        "match",
+        [
+          "geometry-type"
+        ],
+        [
+          "LineString",
+          "MultiLineString"
+        ],
+        true,
+        false
+      ],
+      "paint": {
+        "line-color": "#c3c9d6",
+        "line-width": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          13,
+          1,
+          16,
+          2
+        ]
       }
     },
     {
@@ -257,7 +257,7 @@
             "zoom"
           ],
           12,
-          0.2,
+          0.1,
           14,
           0.8
         ],
@@ -327,9 +327,9 @@
             "zoom"
           ],
           10,
-          0.2,
+          0.08,
           12,
-          0.4,
+          0.2,
           14,
           0.8
         ],
@@ -409,11 +409,28 @@
             "zoom"
           ],
           8,
+          0.5,
+          12,
           1,
           14,
-          3,
+          2.5,
           16,
           8
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.25,
+          12,
+          0.4,
+          15,
+          0.9
         ]
       }
     },
@@ -472,11 +489,28 @@
             "zoom"
           ],
           8,
+          0.5,
+          12,
           1,
           14,
-          3,
+          2.5,
           16,
           8
+        ],
+        "line-opacity": [
+          "interpolate",
+          [
+            "linear"
+          ],
+          [
+            "zoom"
+          ],
+          8,
+          0.25,
+          12,
+          0.4,
+          15,
+          0.9
         ]
       }
     },
@@ -631,7 +665,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "transportation_name",
-      "minzoom": 16,
+      "minzoom": 16.5,
       "filter": [
         "all",
         [
@@ -816,9 +850,10 @@
         "text-size": 10
       },
       "paint": {
-        "text-color": "#494b60",
-        "text-halo-color": "#f1f2f6",
-        "text-halo-width": 1.5
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(19,20,38,0.9)",
+        "text-halo-width": 1.25,
+        "text-halo-blur": 0.5
       }
     },
     {
@@ -866,9 +901,10 @@
         "text-size": 10
       },
       "paint": {
-        "text-color": "#494b60",
-        "text-halo-color": "#f1f2f6",
-        "text-halo-width": 1.5
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(19,20,38,0.9)",
+        "text-halo-width": 1.25,
+        "text-halo-blur": 0.5
       }
     },
     {
@@ -876,7 +912,7 @@
       "type": "symbol",
       "source": "openmaptiles",
       "source-layer": "place",
-      "minzoom": 6,
+      "minzoom": 11,
       "filter": [
         "==",
         [
@@ -922,9 +958,9 @@
         ]
       },
       "paint": {
-        "text-color": "#494b60",
-        "text-halo-color": "#f1f2f6",
-        "text-halo-width": 1.5,
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(19,20,38,0.9)",
+        "text-halo-width": 1.25,
         "text-opacity": [
           "interpolate",
           [
@@ -937,7 +973,8 @@
           1,
           15,
           0
-        ]
+        ],
+        "text-halo-blur": 0.5
       }
     },
     {
@@ -1002,9 +1039,9 @@
         ]
       },
       "paint": {
-        "text-color": "#494b60",
-        "text-halo-color": "#f1f2f6",
-        "text-halo-width": 1.5,
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(19,20,38,0.9)",
+        "text-halo-width": 1.25,
         "text-opacity": [
           "interpolate",
           [
@@ -1017,7 +1054,8 @@
           1,
           15,
           0
-        ]
+        ],
+        "text-halo-blur": 0.5
       }
     },
     {
@@ -1082,9 +1120,9 @@
         ]
       },
       "paint": {
-        "text-color": "#494b60",
-        "text-halo-color": "#f1f2f6",
-        "text-halo-width": 1.5,
+        "text-color": "#ffffff",
+        "text-halo-color": "rgba(19,20,38,0.9)",
+        "text-halo-width": 1.25,
         "text-opacity": [
           "interpolate",
           [
@@ -1097,7 +1135,8 @@
           1,
           15,
           0
-        ]
+        ],
+        "text-halo-blur": 0.5
       }
     }
   ]

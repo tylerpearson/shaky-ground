@@ -1,15 +1,16 @@
 // Wiring. Loads the data, builds the store, the bus and the map, hands each module its
-// root, and holds the two rules that belong to no single module: how a picked building
-// becomes an open panel, and how the URL restores a view. Interfaces: docs/site-modules.md.
+// root, and holds the rules that belong to no single module: how a picked building becomes
+// an open panel, and how the URL restores a view, on load and on Back and Forward.
+// Interfaces: docs/site-modules.md.
 import { createBus } from "./bus.js";
-import { createStore, parseHash, syncHash } from "./state.js";
+import { changed, createStore, parseHash, syncHash } from "./state.js";
 import { loadData, TILES } from "./data.js";
 import { createMapView } from "./map.js";
 import { createDrawer } from "./drawer.js";
 import { renderKey, renderRamp } from "./key.js";
 import { createTip, buildingTip, cellTip } from "./tip.js";
 import { initReplay } from "./replay.js";
-import { initBlock, openBlock, openBuilding, close } from "./block.js";
+import { initBlock, openBlock, openBuilding, close, selectedBuilding } from "./block.js";
 import { initSearch } from "./search.js";
 import { renderRail } from "./rail.js";
 import { h } from "./dom.js";
@@ -26,20 +27,25 @@ const $ = (selector) => document.querySelector(selector);
 
 async function start() {
   const url = parseHash(location.hash);
-  const state = createStore({ ...DEFAULTS, ...(url.zones && { zones: url.zones }), ...(url.t != null && { t: url.t }) });
+  const state = createStore({
+    ...DEFAULTS, camera: url.camera ?? null, ...(url.zones && { zones: url.zones }), ...(url.t != null && { t: url.t }),
+  });
   const bus = createBus();
-  const drawer = createDrawer($("#drawer"));
+  const drawer = createDrawer($("#drawer"), { frame: $(".map-frame") });
   const loading = loadData();
 
   // The map starts on its tiles while the JSON loads.
   const map = openMap($("#map"), {
     tiles: TILES, camera: url.camera, covered: () => ({ bottom: drawer.covers }),
   });
-  if (!map) return loading.then((data) => renderRail($("#rail-body"), data.meta, data.milestones));
+  if (!map) {
+    loading.then((data) => renderRail($("#rail-body"), data.meta, data.milestones), noData);
+    return;
+  }
   map.render(state.get());
   state.subscribe((s) => map.render(s));
   map.on("camera", (camera) => state.set({ camera }));
-  syncHash(state, DEFAULTS);
+  const hash = syncHash(state, DEFAULTS);
 
   renderKey($("#key"), state);
   renderRamp($("#map-ramp"));
@@ -53,26 +59,39 @@ async function start() {
   });
   map.on("pick", (building) => (building ? bus.emit("select-building", building) : bus.emit("deselect")));
 
-  const data = await loading;
+  let data;
+  try {
+    data = await loading;
+  } catch {
+    noData();
+    return;
+  }
 
-  // A building with a block opens the block around it; one without opens its own card.
   initBlock({ drawer, map, data, state, bus });
-  const select = async (building) => {
-    if (building.blk && await openBlock(building.blk, { focus: building.id })) return;
-    openBuilding(building);
-  };
-  bus.on("select-building", select);
+  bus.on("select-building", openSelection);
   bus.on("select-block", ({ key, focus }) => openBlock(key, { focus }));
   bus.on("deselect", close);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && drawer.isOpen && !e.defaultPrevented) bus.emit("deselect");
   });
 
-  initSearch({ input: $("#q"), list: $("#q-list"), data, onPick: (building) => bus.emit("select-building", building) });
+  // The field mirrors the selection, however it was made.
+  const search = initSearch({ input: $("#q"), list: $("#q-list"), data, onPick: (building) => bus.emit("select-building", building) });
+  state.subscribe((s, prev) => {
+    if (!changed(s, prev, "building")) return;
+    const b = selectedBuilding();
+    search.show(b?.addr ? [b.addr, b.city].filter(Boolean).join(", ") : null);
+  });
+
   renderRail($("#rail-body"), data.meta, data.milestones);
   initReplay({ map, root: $("#band"), data, state, bus });
 
-  restoreSelection(url, map);
+  // The URL is navigable: Back and Forward (and an edited hash) re-apply it. A traversal
+  // may fire both events; applying the same hash twice changes nothing.
+  const follow = () => hash.quietly(() => applyUrl(parseHash(location.hash), { map, state }));
+  addEventListener("popstate", follow);
+  addEventListener("hashchange", follow);
+  hash.quietly(() => restoreSelection(url, map));
 }
 
 // A browser without WebGL cannot draw the map. The rail's numbers stand without it; the
@@ -87,15 +106,43 @@ function openMap(container, options) {
   }
 }
 
-// The block or building the URL names. A building outside any block is only in the tiles,
-// so it waits for the map to finish drawing the view the URL also named.
+// Without its first data (meta, the search index, the milestones) the page has nothing to say
+// beside the map: one sentence and a way to try again.
+function noData() {
+  document.body.dataset.nodata = "";
+  $("#rail-body").replaceChildren(
+    h("p", {}, "The building data did not load.",
+      h("button", { type: "button", onclick: () => location.reload() }, "Reload")));
+}
+
+// A building with a block opens the block around it; one without opens its own card.
+async function openSelection(building) {
+  if (building.blk && await openBlock(building.blk, { focus: building.id })) return;
+  openBuilding(building);
+}
+
+// The block or building the URL names; true when it opened one. A building the named block
+// does not hold (a block key from an older build, or none) is looked up in the tiles, so it
+// waits for the map to finish drawing the view the URL also named. A map that has nothing
+// left to draw (Back to an entry with the same camera) never goes idle again: no wait then.
 async function restoreSelection({ block, building }, map) {
-  if (block && await openBlock(block, { focus: building })) return;
-  if (building == null) return;
+  if (block && await openBlock(block, { focus: building ?? null })) return true;
+  if (building == null) return false;
   await map.ready;
-  await map.gl.once("idle");
+  if (!map.gl.loaded()) await map.gl.once("idle");
   const found = map.buildingById(building);
-  if (found) openBuilding(found);
+  if (found) await openSelection(found);
+  return !!found;
+}
+
+// A hash reached by Back, Forward or an edit: the camera jumps, the zones and the playhead
+// follow, and the drawer opens, changes or closes to match.
+async function applyUrl(url, { map, state }) {
+  if (url.camera) map.flyTo(url.camera, { duration: 0 });
+  state.set({ zones: url.zones ?? DEFAULTS.zones, t: url.t ?? null });
+  const { block, building } = state.get();
+  if ((url.block ?? null) === block && (url.building ?? null) === building) return;
+  if (!(await restoreSelection(url, map))) close();
 }
 
 start();

@@ -1,6 +1,6 @@
-// The quake catalog as typed arrays, and the two things the replay asks of it: the marks on
-// the map at a moment, and the seismogram trace of the whole catalog. No DOM, no map.
-// Mark formulas: docs/design.md section 7.
+// The quake catalog as typed arrays, and what the replay asks of it: the points the map
+// holds once, the marks on them at a moment, and the seismogram trace over a span of time.
+// No DOM, no map. Mark formulas: docs/design.md section 7.
 
 const MAX_LIFE = 7; // seconds of wall-clock time the largest mark stays on screen
 const MAX_MARKS = 4000; // newest marks kept per frame
@@ -33,49 +33,63 @@ export function createCatalog(json) {
     return lo;
   };
 
-  // Reused across frames: one feature object per slot, one array, one collection.
-  const pool = [];
-  const features = [];
-  const collection = { type: "FeatureCollection", features };
-  const picked = new Int32Array(MAX_MARKS);
-  const slot = (k) => (pool[k] ??= {
-    type: "Feature", geometry: { type: "Point", coordinates: [0, 0] }, properties: { r: 0, o: 0 },
-  });
+  // Reused across frames: the map reads the first `n` entries.
+  const marks = {
+    n: 0,
+    ids: new Int32Array(MAX_MARKS),
+    r: new Float32Array(MAX_MARKS),
+    o: new Float32Array(MAX_MARKS),
+  };
 
   return {
     n, t, lon, lat, mag,
     after,
 
+    // Every quake as a point; feature id i is the catalog index the marks name.
+    points() {
+      const features = new Array(n);
+      for (let i = 0; i < n; i++) {
+        features[i] = { type: "Feature", id: i, geometry: { type: "Point", coordinates: [lon[i], lat[i]] }, properties: {} };
+      }
+      return { type: "FeatureCollection", features };
+    },
+
     // The marks on the map when the playhead is at `time` and the clock runs `speed` catalog
     // seconds per wall-clock second. A quake's age is wall-clock seconds since it happened,
-    // over its life. The returned collection is the same object every call.
+    // over its life. Oldest first, so the newest draw on top. Same object every call.
     marks(time, speed, { grow = true } = {}) {
       const hi = after(time);
       const lo = after(time - MAX_LIFE * speed);
       let count = 0;
       for (let i = hi - 1; i >= lo && count < MAX_MARKS; i--) {
-        if ((time - t[i]) / speed < life[i]) picked[count++] = i;
+        if ((time - t[i]) / speed < life[i]) count++;
       }
-      features.length = count;
-      for (let k = 0; k < count; k++) {
-        const i = picked[count - 1 - k]; // oldest first, so the newest draw on top
+      let k = count;
+      for (let i = hi - 1; i >= lo && k > 0; i--) {
         const a = (time - t[i]) / speed / life[i];
-        const feature = slot(k);
-        feature.geometry.coordinates[0] = lon[i];
-        feature.geometry.coordinates[1] = lat[i];
-        feature.properties.r = grow ? r0[i] * (1 + 0.8 * a) : r0[i];
-        feature.properties.o = (1 - a) * (1 - a);
-        features[k] = feature;
+        if (a >= 1) continue;
+        k--;
+        marks.ids[k] = i;
+        marks.r[k] = grow ? r0[i] * (1 + 0.8 * a) : r0[i];
+        marks.o[k] = (1 - a) * (1 - a);
       }
-      return collection;
+      marks.n = count;
+      return marks;
+    },
+
+    // No marks: the same object, emptied.
+    empty() {
+      marks.n = 0;
+      return marks;
     },
 
     // For each of `columns` equal slices of [start, end), the index of its largest quake, or -1.
     columns(columns, start, end) {
       const out = new Int32Array(columns).fill(-1);
       const scale = columns / (end - start);
-      for (let i = 0; i < n; i++) {
-        const c = Math.min(columns - 1, Math.max(0, Math.floor((t[i] - start) * scale)));
+      // t is whole seconds: after(ceil(x) - 1) is the first index with t >= x.
+      for (let i = after(Math.ceil(start) - 1), stop = after(Math.ceil(end) - 1); i < stop; i++) {
+        const c = Math.min(columns - 1, Math.floor((t[i] - start) * scale));
         if (out[c] < 0 || mag[i] > mag[out[c]]) out[c] = i;
       }
       return out;
