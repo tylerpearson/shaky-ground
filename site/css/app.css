@@ -231,7 +231,7 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
 
   /* The frame is its own stack: the ramp sits over the canvas and under MapLibre's controls
      (z-index 2), so the opened attribution covers the ramp. */
-  .map-frame { order: 4; position: relative; inset: auto; flex: none; height: 52svh; min-height: 320px; margin-top: var(--s-4); isolation: isolate; }
+  .map-frame { order: 5; position: relative; inset: auto; flex: none; height: 64svh; min-height: 360px; margin-top: var(--s-3); isolation: isolate; }
   body[data-drawer] .map-frame { height: 44svh; min-height: 0; }
   #map { z-index: auto; }
   .map-ramp {
@@ -242,17 +242,18 @@ body:is([data-nomap], [data-nodata]) { grid-template-rows: minmax(0, 1fr); } /* 
   .map-ramp .key-title { margin-bottom: var(--s-1); font-size: var(--t-12); }
 
   .drawer {
-    order: 5; position: static; flex: none; max-height: none; overflow: visible; transform: none; visibility: visible;
+    order: 6; position: static; flex: none; max-height: none; overflow: visible; transform: none; visibility: visible;
     box-shadow: none; transition: none; scroll-margin-top: var(--s-2);
   }
   .drawer:not([data-open]) { display: none; }
 
-  .band { order: 6; flex: none; }
+  .band { order: 7; flex: none; }
 
-  /* The year group rides on the map (#map-ramp); the key below the band holds the zones. */
-  .key { order: 7; position: static; width: auto; padding: var(--s-4) var(--gutter); border: 0; border-radius: 0; font-size: var(--t-14); }
+  /* The year group rides on the map (#map-ramp); the zone switches sit right above the map,
+     so the map and an open block panel stay together under them. */
+  .key { order: 4; position: static; width: auto; margin-top: var(--s-4); padding: 0 var(--gutter); border: 0; border-radius: 0; background: none; box-shadow: none; font-size: var(--t-14); }
   .key .key-era { display: none; }
-  .key-title { font-size: var(--t-14); }
+  .key-title { font-size: var(--t-12); }
   .key-rows { gap: var(--s-2); }
   .key-row { min-height: 44px; }
 

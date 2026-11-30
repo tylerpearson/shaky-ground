@@ -22,10 +22,16 @@ const FAULT_LAYERS = { ap: ["faults", "faults-inferred"] }; // the traces follow
 // Fill opacity by zoom, thinner at county zoom so the era cells stay the loudest thing; from
 // FULL_AT on, each zone is at its ZONES opacity (the key swatches and CSS tokens use that one).
 const FULL_AT = 14;
-const FILL_STOPS = { liq: [[9, 0.22], [12, 0.27]], sl: [[9, 0.2], [12, 0.34]] };
+const FILL_STOPS = { liq: [[9, 0.28], [12, 0.3]], sl: [[9, 0.2], [12, 0.34]] };
 // The zoom each outline fades in at. Landslide zones are thousands of slivers on every
 // slope: outlined from farther out they turn to mud, and are most of the frame's cost.
-const LINE_FROM = { liq: 11, sl: 13, ap: 8 };
+// Liquefaction zones are a few hundred broad areas, outlined from county zoom: over the dark
+// era cells a tint alone does not read, so the edge carries them there.
+const LINE_FROM = { liq: 8, sl: 13, ap: 8 };
+// Over the dark cells (below BUILDING zoom) an outline needs a light color; over the light
+// ground of building zoom, the zone's own dark line.
+const LINE_LIGHT = { liq: "#6fd3e6" };
+const CELLS_GONE = 14.6;
 // The mask over the rest of the world: the county line is drawn from a three-mile-offshore
 // boundary that is only right at county zoom, so the mask is gone by MASK_GONE.
 const MASK = { opacity: 0.82, line: 0.3, held: 12, gone: 14 };
@@ -79,7 +85,8 @@ export function addZoneLayers(gl, { url, outsideUrl, before, beforeLabels }) {
     const dashed = zone.key === "ap";
     const from = LINE_FROM[zone.key];
     layer({ id: lineId(zone), type: "line", "source-layer": zone.layer, minzoom: from,
-      paint: { "line-color": zone.line, "line-width": dashed ? 1 : 1.25,
+      paint: { "line-color": LINE_LIGHT[zone.key] ? byZoom([[FULL_AT, LINE_LIGHT[zone.key]], [CELLS_GONE, zone.line]]) : zone.line,
+        "line-width": dashed ? 1 : 1.25,
         "line-opacity": byZoom([[from, 0], [from + 0.5, 1]]),
         ...(dashed && { "line-dasharray": [3, 2] }) } });
   }

@@ -107,17 +107,18 @@ One column, the page scrolls, nothing is wider than the viewport. Side gutter 16
    by 0.12em instead of shifted right).
 2. Headline, 18px.
 3. Search field.
-4. Map: full bleed, height `52svh`, minimum 320px; `44svh` while the drawer is open.
+4. Key: the `Hazard zones` group only, each zone switch 44px tall, directly above the map
+   (the year ramp rides on the map), so the switches sit next to what they change and the
+   map and an open drawer stay together below them.
+5. Map: full bleed, height `64svh`, minimum 360px; `44svh` while the drawer is open.
    `cooperativeGestures: true` so one finger scrolls the page. A compact era ramp (5
    swatches of 28x8px with the four year ticks) sits bottom left on the map on a
    `--ground` plate.
-5. Drawer (block panel or card), when open: a normal block in the flow, full width.
+6. Drawer (block panel or card), when open: a normal block in the flow, full width.
    Receipts come first, then the strips (By address, By year built). Opening it scrolls the
    map to the top of the viewport, so the map and the panel show together.
-6. Band: full bleed, the title `Earthquakes`, then two rows: transport (play button 44px,
+7. Band: full bleed, the title `Earthquakes`, then two rows: transport (play button 44px,
    date readout), then the track at 56px.
-7. Key: the two groups of section 6 (`Year built`, `Hazard zones`), each zone switch 44px
-   tall.
 8. Rail: By era, Milestones, By place, Method.
 
 ### Stacking
@@ -222,7 +223,7 @@ quake marks before the first place label. The roof rings are not a map layer (se
 | 1 | basemap `background`, `park`, `hillshade` | | | section 3 |
 | 2 | `cells` | fill | 8 to 15 | color `cellEraColorExpression()`; no outline, no antialiasing; opacity 1 through z14, fading to 0 by z14.6 |
 | 3 | `zone-ap-fill` | fill | 8+ | `#131426` at 0.10 |
-| 4 | `zone-liq-fill` | fill | 8+ | `#00829e`; opacity 0.22 at z9, 0.27 at z12, 0.32 from z14 |
+| 4 | `zone-liq-fill` | fill | 8+ | `#00829e`; opacity 0.28 at z9, 0.3 at z12, 0.32 from z14 |
 | 5 | `zone-slide-fill` | fill | 8+ | `#dca81c`; opacity 0.2 at z9, 0.34 at z12, 0.42 from z14 |
 | 6 | `zone-ne-hatch` | fill | 8+ | `fill-pattern: "hatch-ne"`, opacity 0.55; always drawn |
 | 7 | `zone-liq-line`, `zone-slide-line` | line | liq 11+, slide 13+ | `#03697b` / `#93690d`, 1.25px, full color (fades in over half a zoom) |
@@ -343,7 +344,7 @@ the building tooltip carry it there.
 
 | Zone | Key | Fill | Opacity | Tint on ground | Outline |
 |---|---|---|---|---|---|
-| Liquefaction | `liq` | `#00829e` | 0.22 at z9, 0.27 at z12, 0.32 from z14 | `#a4ceda` at 0.32 | `#03697b`, solid, from z11 |
+| Liquefaction | `liq` | `#00829e` | 0.28 at z9, 0.3 at z12, 0.32 from z14 | `#a4ceda` at 0.32 | `#6fd3e6` from z8 over the era cells, turning to `#03697b` by z14.6 over the ground |
 | Landslide | `sl` | `#dca81c` | 0.2 at z9, 0.34 at z12, 0.42 from z14 | `#e8d39a` at 0.42 | `#93690d`, solid, from z13 |
 | Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, dashed, from z8 |
 | Not evaluated | `ne` | hatch | 0.55 | | none |
