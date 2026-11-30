@@ -41,10 +41,11 @@ export const ZONES = Object.freeze([
 export const HATCH = Object.freeze({ id: "hatch-ne", size: 8, width: 1, color: "#65677a" });
 
 // The liquefaction stipple: two staggered dots per 12px tile. `light` is drawn over the dark
-// era cells, `dark` over the light ground of building zoom.
+// era cells, its dark rim showing where a landslide zone's yellow covers them; `dark` over the
+// light ground of building zoom.
 export const STIPPLE = Object.freeze({
   size: 12, dots: [[3, 3], [9, 9]],
-  light: { id: "stipple-liq-light", r: 0.9, color: "#fbd0ea", alpha: 0.7 },
+  light: { id: "stipple-liq-light", r: 0.9, color: "#fbd0ea", alpha: 0.8, rim: { color: "#8a1f66", width: 0.4 } },
   dark: { id: "stipple-liq-dark", r: 0.8, color: "#8a1f66", alpha: 0.38 },
 });
 

@@ -6,6 +6,7 @@ data/build/zones/:
   liq-edge.ndjson  the liquefaction outline: LineStrings of the liq rings less map-sheet seams
                  (below); no props
   slide.ndjson   landslide zones              props: q
+  slide-edge.ndjson  the landslide outline, the same way
   ap.ndjson      Alquist-Priolo fault zones   props: q
   noeval.ndjson  7.5' quads not evaluated for liquefaction/landslide   props: code, q (when known)
   faults.ndjson  USGS Quaternary fault traces props: n (name), age, slip, inf
@@ -29,12 +30,12 @@ when unspecified; inf 1 when the trace is inferred or approximately located.
 Zone polygons are lightly simplified (Douglas-Peucker, ~1 m) for tiles only; flags use the
 raw polygons.
 
-liq-edge: the state releases liquefaction zones one 7.5' map sheet at a time, so a zone that
-crosses a sheet edge is two polygons, and stroking liq's rings draws the sheet edge straight
-through the zone. liq-edge is those rings (outer and holes, simplified) split wherever a
-segment is a seam (an axis-aligned segment on the sheet grid; see seam_axis()), one LineString
-per remaining run; a ring with no seam stays closed. The map draws the liquefaction outline
-from it and the fill from liq.
+liq-edge, slide-edge: the state releases liquefaction and landslide zones one 7.5' map sheet
+at a time, so a zone that crosses a sheet edge is two polygons, and stroking the rings draws
+the sheet edge straight through the zone. An edge layer is those rings (outer and holes,
+simplified) split wherever a segment is a seam (an axis-aligned segment on the sheet grid; see
+seam_axis()), one LineString per remaining run; a ring with no seam stays closed. The map
+draws each zone's outline from its edge layer and the fill from the polygons.
 
 Python API (for join.py):
     idx = zones.load_zone_index()          # ~4 s, ~190 MB; reads data/raw/zones
@@ -46,7 +47,7 @@ entirely (no polygon edge enters it); only cells crossed by an edge fall back to
 even-odd ray cast against that polygon's edges in the cell's latitude band.
 
 Usage: python3 -I pipeline/zones.py [--limit-bbox=W,S,E,N]
-       (writes all six layers and outside.json; prints feature counts)
+       (writes all seven layers and outside.json; prints feature counts)
 """
 import json
 import math
@@ -70,21 +71,29 @@ FAULT_PAD = 0.05      # fault traces are cut to COUNTY_BBOX grown by this many d
 OUTSIDE = config.SITE_DATA / "outside.json"
 M_PER_DEG = math.pi * 6371008.8 / 180   # metres per degree of latitude (mean earth radius)
 
-# A seam is a liquefaction ring segment that is only the edge of a map sheet, not a zone
-# boundary: the state's sheets cut a zone that crosses one into two polygons along the 7.5'
-# grid. Measured on the county's liq rings (10,561 km of them), 542 km of axis-aligned
-# segments sit on that grid in two tight clusters: 320 km on meridians, 83-89 m WEST of the
-# nominal 0.125-degree longitudes (NAD27 sheet corners in NAD83 data), and 222 km on
-# parallels, 1-6 m NORTH of the nominal latitudes; no other offset gathers more than 3 km.
-# A segment is a seam when it is at least SEAM_MIN_M long, its ends differ by under
-# SEAM_SKEW_M across its axis, and both ends lie in the seam band of the same grid line.
+# A seam is a zone ring segment that is only the edge of a map sheet, not a zone boundary:
+# the state's sheets cut a zone that crosses one into two polygons along the 7.5' grid. On the
+# county's rings, axis-aligned segments on that grid gather in the same two tight clusters for
+# both zones: on meridians 83-89 m WEST of the nominal 0.125-degree longitudes (NAD27 sheet
+# corners in NAD83 data), and on parallels 1-6 m NORTH of the nominal latitudes. The bands are
+# wider than the clusters because a long seam is slightly skewed: its two ends sit a few metres
+# apart across its axis. Liquefaction (10,561 km of rings): 552 km of seams, 319 on meridians
+# and 233 on parallels; no other offset gathers more than 3 km. Landslide (37,893 km of rings,
+# stair-stepped from a raster): 347 km of seams, 202 and 145, over a floor of real stair steps
+# of about 1-2 km per metre of offset, so a few short steps that lie on a sheet line are
+# dropped with the seams.
+# A segment is a seam when it is at least SEAM_MIN_M long, its ends differ across its axis by
+# under SEAM_SKEW_M or SEAM_SLOPE of its length (a sheet edge 1.3 km long at Palos Verdes is
+# 4.4 m out), and both ends lie in the seam band of the same grid line.
 # Where a zone stops at a sheet whose neighbour was not evaluated, that straight edge is a
 # seam too and is not drawn: it is a sheet edge, not a zone boundary; the fill still ends
 # there against the not-evaluated hatch.
 SEAM_SKEW_M = 3.0
+SEAM_SLOPE = 0.005
 SEAM_MIN_M = 5.0
 SEAM_LON_BAND_M = (-92.5, -72.5)   # offset from the nominal meridian, metres east
 SEAM_LAT_BAND_M = (-5.0, 10.0)     # offset from the nominal parallel, metres north
+EDGE_LAYERS = ("liq", "slide")     # zone layers that also get a seam-free outline, "<name>-edge"
 WORLD = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]]  # counterclockwise
 
 LAYER_BITS = (("liq", config.LIQ), ("slide", config.SLIDE), ("ap", config.AP))
@@ -259,7 +268,7 @@ def zone_features(name, clip):
             yield {"type": "Feature", "properties": {"q": q} if q else {}, "geometry": simplify_polygon(g)}
 
 
-# ---------- liquefaction outline without sheet seams ----------
+# ---------- zone outlines without sheet seams ----------
 
 def grid_line(v, m_per_deg, band):
     """Index of the QUAD grid line whose seam band (metres from the nominal line) holds
@@ -269,15 +278,21 @@ def grid_line(v, m_per_deg, band):
     return line if band[0] <= off <= band[1] else None
 
 
+def along_axis(across, along):
+    """True when a segment `along` metres long and `across` metres out of line is straight
+    enough to be a seam."""
+    return along >= SEAM_MIN_M and across < max(SEAM_SKEW_M, SEAM_SLOPE * along)
+
+
 def seam_axis(p, q):
     """'lon' or 'lat' when segment p-q is a sheet seam along a meridian or a parallel, else None."""
     mx = M_PER_DEG * math.cos(math.radians((p[1] + q[1]) / 2))
     dx, dy = abs(q[0] - p[0]) * mx, abs(q[1] - p[1]) * M_PER_DEG
-    if dx < SEAM_SKEW_M and dy >= SEAM_MIN_M:
+    if along_axis(dx, dy):
         a = grid_line(p[0], mx, SEAM_LON_BAND_M)
         if a is not None and a == grid_line(q[0], mx, SEAM_LON_BAND_M):
             return "lon"
-    if dy < SEAM_SKEW_M and dx >= SEAM_MIN_M:
+    if along_axis(dy, dx):
         a = grid_line(p[1], M_PER_DEG, SEAM_LAT_BAND_M)
         if a is not None and a == grid_line(q[1], M_PER_DEG, SEAM_LAT_BAND_M):
             return "lat"
@@ -307,8 +322,10 @@ def seam_free_runs(ring):
     return runs
 
 
-def liq_edge_features(clip):
-    for f in zone_features("liq", clip):
+def edge_features(polygons):
+    """The outline of zone polygon Features without their sheet seams: one LineString
+    Feature per seam-free run, no props."""
+    for f in polygons:
         for poly in geo.rings_of(f["geometry"]):
             for ring in poly:
                 for run in seam_free_runs(ring):
@@ -462,10 +479,13 @@ def write_outside():
 
 
 def main(clip=config.COUNTY_BBOX):
-    for name, feats in (("liq", zone_features("liq", clip)), ("liq-edge", liq_edge_features(clip)),
-                        ("slide", zone_features("slide", clip)),
-                        ("ap", zone_features("ap", clip)), ("faults", fault_features(clip)),
-                        ("noeval", noeval_features(clip))):
+    layers = []
+    for name, _ in LAYER_BITS:
+        layers.append((name, zone_features(name, clip)))
+        if name in EDGE_LAYERS:
+            layers.append((f"{name}-edge", edge_features(zone_features(name, clip))))
+    layers += [("faults", fault_features(clip)), ("noeval", noeval_features(clip))]
+    for name, feats in layers:
         t = time.time()
         print(f"{name}: {write_ndjson(name, feats):,} features ({time.time() - t:.1f}s)", flush=True)
     print(f"outside: world box less {write_outside()} county rings", flush=True)

@@ -1,7 +1,7 @@
 // The quake replay: the clock and its modes, and the wiring between them, the band
 // (timeline.js), the catalog (quakes.js), the map's quake marks, the store and the bus.
 // Interface: docs/site-modules.md. Spec: docs/design.md section 7.
-import { createCatalog } from "./quakes.js";
+import { createCatalog, LONGEST_LIFE } from "./quakes.js";
 import { createTimeline, minuteText, dayText } from "./timeline.js";
 import { phone } from "./screen.js";
 
@@ -56,6 +56,7 @@ export function initReplay({ map, root, data, state, bus }) {
   let holdUntil = 0;
   let flying = false; // the camera is on its way to Northridge: no marks yet
   let shaking = false; // the Northridge shaking contours are shown
+  let aged = LONGEST_LIFE; // wall-clock seconds the last frame of a kept run has aged: its marks settle
 
   const motion = matchMedia("(prefers-reduced-motion: reduce)");
   let grow = !motion.matches;
@@ -109,8 +110,8 @@ export function initReplay({ map, root, data, state, bus }) {
     }
     const want = named ? NORTHRIDGE.mode : NORMAL;
     if (want === mode && to === t) return;
-    setMode(want); // stops a running clock when the mode changes
     t = to;
+    setMode(want); // stops a running clock when the mode changes
     draw();
   });
 
@@ -119,7 +120,8 @@ export function initReplay({ map, root, data, state, bus }) {
     timeline.setTime(t, mode);
     if (onMap) {
       const keep = mode.keep ? mode.window : null;
-      map.setQuakes(flying ? catalog.empty() : catalog.marks(t, mode.speed, { grow, keep }));
+      const age = mode.keep && t >= mode.until ? aged : 0; // the end of a kept run settles
+      map.setQuakes(flying ? catalog.empty() : catalog.marks(t, mode.speed, { grow, keep, aged: age }));
     }
     syncShaking();
     bus.emit("time", t);
@@ -149,13 +151,16 @@ export function initReplay({ map, root, data, state, bus }) {
       } else t = next;
     }
     draw();
+    state.set({ t }); // Back and the address bar return to this moment, not to where Play was pressed
     if (t >= mode.until) return finish();
     frame = requestAnimationFrame(tick);
   }
 
   // ---------- modes ----------
   // Leaving a mode stops its clock and clears its marks and contours; the next draw paints
-  // the new mode's. The store (and so the URL) names the mode.
+  // the new mode's. The store (and so the URL) names the mode, with its playhead in the same
+  // write: the store never names Northridge with a playhead outside its window (the
+  // subscriber above ends the mode when it does).
   function setMode(next) {
     if (next === mode) return;
     if (playing) {
@@ -167,7 +172,7 @@ export function initReplay({ map, root, data, state, bus }) {
     syncShaking();
     timeline.setWindow(next.window);
     timeline.setChip(next === NORTHRIDGE.mode);
-    state.set({ northridge: next === NORTHRIDGE.mode });
+    state.set(next === NORTHRIDGE.mode ? { northridge: true, t } : { northridge: false });
   }
 
   // ---------- transport ----------
@@ -181,7 +186,9 @@ export function initReplay({ map, root, data, state, bus }) {
   }
 
   function start() {
+    cancelAnimationFrame(frame); // a settle still running
     lastFrame = performance.now();
+    aged = 0;
     const atMainshock = mode === NORTHRIDGE.mode && grow && t === NORTHRIDGE.mainshock;
     holdUntil = atMainshock ? lastFrame + NORTHRIDGE.hold : 0;
     frame = requestAnimationFrame(tick);
@@ -193,6 +200,7 @@ export function initReplay({ map, root, data, state, bus }) {
     run++;
     flying = false;
     holdUntil = 0;
+    aged = LONGEST_LIFE;
   }
 
   // What the button, the band and the store say.
@@ -209,31 +217,48 @@ export function initReplay({ map, root, data, state, bus }) {
   }
 
   // The end of a mode's run: the window stays; the marks go, unless the mode keeps them,
-  // and then the last frame stays until the mode is left.
+  // and then the last frame stays until the mode is left, its marks settled to their
+  // residue, so the mainshock is the brightest mark left.
   function finish() {
     stop();
     show(false);
     if (!mode.keep) clearMarks();
+    else settle();
     timeline.announce(mode === NORMAL ? "End of catalog" : `Paused, ${dayText(t)}`);
+  }
+
+  // The marks still alive at the end of a kept run live out their lives with the playhead at
+  // rest; under reduced motion they are drawn settled at once.
+  function settle() {
+    if (!grow) return draw();
+    const from = performance.now();
+    aged = 0;
+    const step = (now) => {
+      aged = Math.min(LONGEST_LIFE, (now - from) / 1000);
+      draw();
+      if (aged < LONGEST_LIFE) frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
   }
 
   // A drag pauses the replay; a keyboard step keeps it running. A seek stays in the
   // window shown, so it keeps the mode.
   function seek(next, { final }) {
     if (playing && !final) pause();
+    else if (!playing) stop(); // ends a settle still running
     t = clamp(next);
     draw();
     if (final) state.set({ t });
   }
 
   // The button reads Pause through the camera's flight; the clock starts when it lands.
+  // The view being left is written first (a running clock stops where it is), so Back
+  // returns to it.
   async function northridge() {
     stop();
+    if (playing) show(false);
     bus.emit("deselect"); // the block panel would cover the valley
     t = NORTHRIDGE.mode.from;
-    // The playhead first, then the mode: the store never names Northridge with a playhead
-    // outside its window (the subscriber above ends the mode when it does).
-    state.set({ t });
     setMode(NORTHRIDGE.mode); // the URL names the mode while it plays
     flying = true;
     draw();

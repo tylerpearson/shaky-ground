@@ -4,7 +4,7 @@
 //   zones     { liq, sl, ap } zone switches
 //   block     open block key, or null
 //   building  selected building id, or null
-//   t         where the replay playhead rests, epoch seconds, or null for the start
+//   t         the replay playhead, epoch seconds, or null for the start; kept current while it plays
 //   playing   the replay is running
 //   northridge  the replay is in its Northridge mode
 // Who writes which key is in docs/site-modules.md.
@@ -78,34 +78,42 @@ export function formatHash(state, defaults = {}) {
 }
 
 // A change that should get its own history entry, so Back undoes it: a different block,
-// or a different card (a building with no block). Camera, zones, time, the Northridge mode
-// and picks inside the open block only update the current entry.
+// a different card (a building with no block), a zone switch, or entering or leaving the
+// Northridge mode. The camera, the playhead and picks inside the open block only update the
+// current entry: they move too often to each be a step.
 const navigates = (state, prev) =>
-  changed(state, prev, "block") || (state.block == null && changed(state, prev, "building"));
+  changed(state, prev, "block", "zones", "northridge") || (state.block == null && changed(state, prev, "building"));
 
 // Keeps the address bar in step with the store: history.pushState for a change that
-// navigates, history.replaceState for the rest. Returns { quietly(fn) }: what `fn` (awaited)
-// changes came from the URL itself, so it adds no history; the hash is then written once,
-// which drops anything in it that named nothing. onWrite(hash) is called after each write
-// with the hash now in the address bar, so the caller can tell its own writes from the
-// reader's.
+// navigates, history.replaceState for the rest. Before the push, the entry being left is
+// rewritten with the state just before the change, so Back returns to where the reader was
+// (the replay keeps `t` current while it plays), not to its last throttled write.
+// Returns { quietly(fn) }: what `fn` (awaited) changes came from the URL itself, so it adds
+// no history; the hash is then written once, which drops anything in it that named nothing.
+// onWrite(hash) is called after each write with the hash now in the address bar, so the
+// caller can tell its own writes from the reader's.
 export function syncHash(store, defaults, { onWrite } = {}) {
   let timer = null;
   let push = false;
   let quiet = 0;
+  const put = (state, how) => {
+    const hash = formatHash(state, defaults);
+    if (hash !== location.hash) history[how](null, "", hash || location.pathname + location.search);
+    onWrite?.(location.hash);
+  };
   const write = () => {
     clearTimeout(timer);
     timer = null;
-    const hash = formatHash(store.get(), defaults);
-    const url = hash || location.pathname + location.search;
-    if (hash !== location.hash) (push ? history.pushState : history.replaceState).call(history, null, "", url);
+    put(store.get(), push ? "pushState" : "replaceState");
     push = false;
-    onWrite?.(location.hash);
   };
   store.subscribe((state, prev) => {
     if (!changed(state, prev, "camera", "zones", "block", "building", "t", "northridge")) return;
     if (quiet) return;
-    if (navigates(state, prev)) push = true;
+    if (!push && navigates(state, prev)) {
+      put(prev, "replaceState");
+      push = true;
+    }
     timer ??= setTimeout(write, 200); // Safari throttles replaceState; a drag ends in one write
   });
   return {

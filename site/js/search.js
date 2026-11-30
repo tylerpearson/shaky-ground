@@ -60,8 +60,9 @@ function keysOf(records) {
 
 // Every record whose address starts with the query, or, from three characters, has it at
 // the start of a word ("colorado blvd" finds every house on it). A "<number> <street>"
-// query whose number is not on the street lists the nearest numbers on it instead, the
-// street's direction optional ("100 main st" finds "100 N Main St").
+// query whose number is not on the street lists the street's other numbers instead (rank
+// puts the nearest first), the street's direction optional ("100 main st" finds
+// "100 N Main St").
 function match(records, q) {
   const all = keysOf(records);
   const found = [];
@@ -77,8 +78,7 @@ function match(records, q) {
     const onStreet = rest.startsWith(street) || rest.replace(/^[nsew] /, "").startsWith(street);
     if (onStreet && Number.isFinite(houseNumber(records[i].addr))) near.push(records[i]);
   }
-  const distance = (r) => Math.abs(houseNumber(r.addr) - Number(number));
-  return unique(near.sort((a, b) => distance(a) - distance(b))).slice(0, LIMIT);
+  return near; // rank orders them by distance from the number
 }
 
 // One record per label and block.
@@ -90,17 +90,22 @@ function unique(records) {
   });
 }
 
-// The exact house number first, then house numbers in order, then the label; one row per
-// label and block.
-function rank(records, q) {
+// The likelier address first. With a house number typed: that number, then the nearest
+// numbers to it, each number in the larger place first (`sizeOf`, footprints: the City of
+// Los Angeles before Pomona). With none: the larger place, then the lowest number. Then
+// the label; one row per label and block.
+function rank(records, q, sizeOf) {
   const wanted = parseInt(q, 10);
-  const order = (r) => {
+  const numbered = Number.isFinite(wanted);
+  const distance = (r) => {
     const n = houseNumber(r.addr);
-    return [n === wanted ? 0 : 1, Number.isFinite(n) ? n : Infinity];
+    if (!Number.isFinite(n)) return Infinity;
+    return numbered ? Math.abs(n - wanted) : n;
   };
   const sorted = records
-    .map((r) => ({ r, o: order(r), label: labelOf(r) }))
-    .sort((a, b) => a.o[0] - b.o[0] || a.o[1] - b.o[1] || a.label.localeCompare(b.label))
+    .map((r) => ({ r, d: distance(r), size: sizeOf(r.city), label: labelOf(r) }))
+    .sort((a, b) => (numbered ? a.d - b.d || b.size - a.size : b.size - a.size || a.d - b.d)
+      || a.label.localeCompare(b.label))
     .map(({ r }) => r);
   return unique(sorted).slice(0, LIMIT);
 }
@@ -108,7 +113,7 @@ function rank(records, q) {
 // The query as typed and with its words abbreviated: the roll mostly abbreviates
 // ("Colorado Blvd") but not always ("1000 Lake Street"), so both are tried. null, for no
 // list at all, while the text is too short to search or to name its shard.
-async function lookup(text, data) {
+async function lookup(text, data, sizeOf) {
   const typed = fold(clean(text));
   const queries = [...new Set([typed, normalize(typed)])].filter((q) => q.length >= MIN_CHARS);
   const found = new Set();
@@ -119,7 +124,7 @@ async function lookup(text, data) {
     searched = true;
     for (const r of match(records, q)) found.add(r);
   }
-  return searched ? rank([...found], typed) : null;
+  return searched ? rank([...found], typed, sizeOf) : null;
 }
 
 /**
@@ -131,6 +136,9 @@ export function initSearch({ input, list, onPick, data }) {
   let matches = [];
   let active = -1;
   let latest = 0; // only the newest query's results are shown
+  // A mailing name that is not an incorporated place (San Pedro, Altadena) counts as small.
+  const sizes = new Map((data.meta?.byCity ?? []).map((place) => [place.city, place.n]));
+  const sizeOf = (city) => sizes.get(city) ?? 0;
   const status = h("p", { class: "sr-only", role: "status" });
   list.after(status);
 
@@ -195,7 +203,7 @@ export function initSearch({ input, list, onPick, data }) {
 
   input.addEventListener("input", async () => {
     const ticket = ++latest;
-    const found = await lookup(input.value, data);
+    const found = await lookup(input.value, data, sizeOf);
     if (ticket !== latest) return;
     matches = found ?? [];
     active = matches.length ? 0 : -1;

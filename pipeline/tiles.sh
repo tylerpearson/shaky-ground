@@ -8,8 +8,10 @@
 #   site/data/cells.pmtiles              z8-13 grid cells, layer "cells" (each cell carries its
 #                                        own zoom range: ~1 km at z8-9, ~250 m at z10-13)
 #   site/data/zones.pmtiles              z8-13 layers liq, liq-edge (the liquefaction outline
-#                                        without map-sheet seams), slide, ap, noeval, faults;
-#                                        the map overzooms z13 (full detail) beyond it
+#                                        without map-sheet seams), slide, slide-edge (the
+#                                        landslide outline, the same way; z13 only), ap,
+#                                        noeval, faults; the map overzooms z13 (full detail)
+#                                        beyond it
 #                                        (skipped, with a warning, when data/build/zones is missing)
 # The metadata of every archive built is then stripped of local paths
 # (pipeline/tile_metadata.py). Every file must stay under 25 MiB (Cloudflare static assets) and site/ under 1 GB.
@@ -47,6 +49,9 @@ BUILDING_DETAIL=(--full-detail=11 --low-detail=10)
 # pixel, and polygons smaller than a pixel merge into pixel marks (tippecanoe's tiny-polygon
 # reduction); features are still never dropped.
 ZONE_DETAIL=(--maximum-zoom=13 --simplification=8 --simplify-only-low-zooms)
+# The map strokes the landslide outline only from z14.6, out of z13 tiles, so slide-edge (as
+# large as the landslide polygons) is kept out of the lower zooms.
+ZONE_FILTER='{"slide-edge": [">=", "$zoom", 13]}'
 
 size_of() { stat -f %z "$1" 2>/dev/null || stat -c %s "$1"; }
 check_size() {
@@ -72,11 +77,11 @@ build_zones() {
   if [[ -d "$BUILD/zones" ]]; then
     echo "zones.pmtiles" >&2
     local name layers=()
-    for name in liq liq-edge slide ap noeval faults; do
+    for name in liq liq-edge slide slide-edge ap noeval faults; do
       layers+=(--named-layer="$name:$BUILD/zones/$name.ndjson")
     done
     tippecanoe --output="$OUT/zones.pmtiles" --force --quiet --read-parallel \
-      --minimum-zoom=8 "${ZONE_DETAIL[@]}" "${KEEP_ALL[@]}" "${layers[@]}"
+      --minimum-zoom=8 "${ZONE_DETAIL[@]}" --feature-filter="$ZONE_FILTER" "${KEEP_ALL[@]}" "${layers[@]}"
     check_size "$OUT/zones.pmtiles"
     archives+=("$OUT/zones.pmtiles")
   else

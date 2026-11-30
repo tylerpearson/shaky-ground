@@ -49,7 +49,7 @@ read it and subscribe; they redraw from it and nothing else.
 | `zones` | `{liq, sl, ap}` booleans | key.js | Which zone switches are on. |
 | `block` | block key or `null` | block.js | The open block. The map draws every other building in `context` gray. |
 | `building` | building id or `null` | block.js | The selected building. The map keeps its era color and draws a 2.5px ink ring on its roof (`map.select`, called by block.js), never white and never `--signal`. |
-| `t` | epoch seconds or `null` | replay.js | Where the playhead rests. `null` is the start (Jan 1981). Write on pause, seek end and stop, not per frame. |
+| `t` | epoch seconds or `null` | replay.js | The playhead. `null` is the start (Jan 1981). Written on every drawn frame while playing, and on pause, seek end and stop, so the URL and the entry Back returns to hold where the reader was. |
 | `playing` | boolean | replay.js | True while the replay runs. The map drops building opacity to 0.5. |
 | `northridge` | boolean | replay.js | True while the replay is in Northridge mode; mirrored in the hash as `replay=northridge`. |
 
@@ -234,23 +234,31 @@ export function initReplay({ map, root, data, state, bus })
   transport column is `var(--rail-w)` wide so it sits under the rail.
 - Read `state.get().t` once for the resting playhead (URL restore); `null` is Jan 1981.
 - Load the catalog once: `map.setQuakeCatalog(fc)` from `data.quakes()`. While playing:
-  `state.set({ playing: true })`, `bus.emit("time", t)` and `map.setQuakes({ n, ids, r, o })`
-  per drawn frame. On pause, seek end or the end of the catalog:
+  `state.set({ playing: true })`, then `bus.emit("time", t)`, `map.setQuakes({ n, ids, r, o })`
+  and `state.set({ t })` per drawn frame (the store's subscribers only compare keys, and the
+  hash writes stay throttled). On pause, seek end or the end of the catalog:
   `state.set({ playing: false, t })`.
 - While paused, follow `state.t` when something else changes it (back and forward re-apply
   the URL): move the playhead and redraw the marks for that moment.
 - Play resumes the current mode; at the end of the catalog the next Play restarts it.
-- Northridge: emit `deselect` (close the open panel), write the playhead (the mainshock) to
-  the store and then the mode, in that order: the store never names Northridge with a
-  playhead outside its window, because the replay's own subscriber ends the mode when it
-  does. Then `await map.flyTo({ center: [-118.537, 34.213], zoom: 10.5 })` (zoom 9.7 when
+- Northridge: stop a running clock where it is (so the entry being left holds that moment),
+  emit `deselect` (close the open panel), then write the mode and its playhead (the
+  mainshock) in one `state.set`: the store never names Northridge with a playhead outside
+  its window, because the replay's own subscriber ends the mode when it does. Then `await map.flyTo({ center: [-118.537, 34.213], zoom: 10.5 })` (zoom 9.7 when
   `phone.matches`, screen.js), hold 600 ms on the mainshock, call
   `map.setShaking(true)`, then play, with the track zoomed to January 17–31, 1994. Marks
   that finish their life stay at a low floor (design.md section 7) until the mode is left,
-  and the last frame stays when the window ends. The chip is a toggle; pressing it again,
+  and the last frame stays when the window ends. At the end the marks still alive live out
+  their lives with the playhead at rest (`catalog.marks(..., { aged })`), so the last frame
+  is every mark at its residue and the mainshock is the brightest; a page that opens at the
+  end draws it settled. The chip is a toggle; pressing it again,
   or any return to the whole catalog, leaves the mode: clear every mark and call
   `map.setShaking(false)`.
 - The band shows a visible title, `Earthquakes`.
+- Under `prefers-reduced-motion: reduce`: nothing plays until the reader presses Play or
+  the chip; the camera jumps instead of flying (`map.flyTo`); marks do not grow; there is
+  no hold on the mainshock and no settling at the end (drawn settled at once); the track's
+  window changes at once; the shaking contours appear without a fade.
 - Announce play state in a visually hidden `role="status"` element; update the range's
   `aria-valuetext` only while paused.
 - Styles: `css/replay.css`. The band's box (grid cell, height, `--band` background, phone
@@ -260,9 +268,10 @@ export function initReplay({ map, root, data, state, bus })
 
 ```js
 export function initBlock({ drawer, map, data, state, bus })   // once, from main
-export async function openBlock(key, { focus } = {})           // focus: a building id on the block;
+export async function openBlock(key, { focus, frame = true } = {}) // focus: a building id on the block;
+                                                                // frame: false leaves the camera alone;
                                                                 // resolves false when the key names no block
-export function openBuilding(building)                          // a building record
+export function openBuilding(building, { frame = true } = {})   // a building record
 export function close()
 ```
 
@@ -290,7 +299,8 @@ export function close()
   phone scroll-into-view and the region label. The close button is part of your content; it calls `close()`. `drawer.open` does
   not move keyboard focus; if the panel should take it, do that in `openBlock`.
 - Camera: `map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]))` on open; it frames
-  the block, roofs included, unless the block is already in view and large enough.
+  the block, roofs included, unless the block is already in view and large enough. A URL that
+  names a camera opens with `frame: false`, so a shared link lands on the view it names.
 - Lighting a bar's building on the map: `map.highlight([record])`, and `map.highlight([])` on
   leave. `bus.on("hover-building", ...)` gives the reverse direction.
 - `drawer.open` sets `body[data-drawer]` to the view (`block` or `card`) while the drawer is
@@ -319,6 +329,10 @@ export function initSearch({ input, list, onPick, data })   // -> { show(text | 
 - `show(text)` puts the selected building's address in the field in the block title's
   format, `1245 W 7th St, Los Angeles 90731` (selections made elsewhere, such as a map
   pick); `show(null)` empties it.
+- Ranking: with a house number typed, that number first, then the nearest numbers on the
+  street; each number in the larger place first (footprints in `meta.byCity`, so the City
+  of Los Angeles before Pomona; a mailing name that is no incorporated place counts as
+  small). With no number, the larger place first, then the lowest number. Eight rows.
 - A query with no match lists one row, `No address found`.
 - Styles: `css/block.css` owns the dropdown rows; `app.css` styles the field itself and
   positions `#q-list` under it at `--z-dropdown`.
@@ -339,6 +353,10 @@ export function renderRail(root, meta, milestones)
   `.headline` above the search field. Do not wrap the children in an extra container.
 - `app.css` styles `.headline` and section `h2` (the type roles of design.md section 9);
   the charts, the table and the milestones are yours, in `css/rail.css`.
+- By era is one list (`ol.era-cols`, `display: contents` in the grid) whose items are the
+  columns, each carrying its sentence for a screen reader. It is one tab stop: the arrows,
+  Home and End move along the columns, focus shows the column's tooltip, Escape puts it
+  away. The axis and the zone rows are `aria-hidden` (they repeat the sentences).
 - `site/method.html`, `js/method.js` and `css/method.css` belong to the Method page;
   `method.js` fills `[data-meta]` spans from meta.json and, when the tab came from the map,
   turns links back to the map into a history step so the reader's block is still open.
@@ -355,7 +373,7 @@ export function renderRail(root, meta, milestones)
 | `#map` | shell | MapLibre container. |
 | `#map-ramp` | shell (key.js) | Compact era ramp on the map, phone only. |
 | `#map-tip` | shell (tip.js) | Map tooltip. |
-| `#key` | shell (key.js) | Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated, and the `What these mean` disclosure with each zone's definition). Top left of the stage on desktop; on the phone the `Hazard zones` group only, directly above the map. |
+| `#key` | shell (key.js) | Before the map frame in `#stage`, so Tab reaches it before the map. Two groups: `Year built` (era ramp, No year) and `Hazard zones` (switches, Not evaluated, and the `What these mean` disclosure with each zone's definition). Top left of the stage on desktop; on the phone the `Hazard zones` group only, directly above the map. |
 | `#drawer` | shell frame, block agent content | Only through `drawer.open` / `drawer.close`. |
 | `#band` | replay agent | Empty at load. |
 
@@ -416,13 +434,22 @@ one-column media query, `(max-width: 820px), (max-height: 520px)`; map.js and dr
 `#map=zoom/lat/lon/bearing/pitch&zones=liq,sl,ap&block=<key>&b=<id>&t=<epoch seconds>&replay=northridge`
 
 Every part is optional; a missing part means the first-load default. Written when the
-store changes: `history.pushState` when the open block or card changes (so Back closes
-or returns to it), `history.replaceState` for everything else (camera, zones, time).
+store changes: `history.pushState` for a change the reader would undo with Back (the open
+block or card, a zone switch, entering or leaving Northridge), `history.replaceState` for
+the rest (camera, time, a pick inside the open block), which move too often to each be a
+step. Before a push, the entry being left is rewritten with the state just before the
+change, so Back returns to the camera and the moment the reader left (the replay keeps `t`
+current while it plays). A fresh page therefore never leaves on the first Back after a
+zone switch or a block.
 Read at load, and again on `popstate` and `hashchange`: the camera goes to the map,
 `zones` to the key, `block` / `b` to `openBlock` / `openBuilding`, `t` to the replay
 (which follows it while paused), `replay=northridge` to the replay's Northridge mode (a page
 opened from such a link rests paused in that mode, contours shown once the playhead is at
-or past the mainshock). A block key that names no block is dropped from the hash.
+or past the mainshock). A block key that names no block is dropped from the hash. A hash
+with no `map=` reached by Back or Forward returns the camera to the first-load view. A hash
+that names an element (the skip link's `#map`) is a jump within the page and is not read. A hash
+that names a camera lands on it: main opens the named block or card with
+`{ frame: false }`, so the panel does not re-frame the camera the link chose.
 
 `syncHash(store, defaults, { onWrite })` (state.js) does the writing and returns
 `{ quietly(fn) }`. `onWrite(hash)` is called after each write with the hash now in the

@@ -19,27 +19,33 @@ const NOEVAL = ZONES.find((zone) => !zone.fill);
 const FILL_ORDER = ["ap", "liq", "sl"]; // bottom to top: the gray fault-zone wash lies under the two colors
 const HATCH_LAYER = "zone-ne-hatch";
 const HATCH_OPACITY = 0.8;
-// Liquefaction carries a stipple over its fill, so it never reads as water or as an era: light
-// dots over the dark cells, dark dots over the light ground of building zoom, swapping at
+// Liquefaction carries a stipple, so it never reads as water or as an era: light dots with a
+// dark rim over the dark cells, dark dots over the light ground of building zoom, swapping at
 // STIPPLE_SWAP (midway through the cells fading out).
 const STIPPLE_LAYER = "zone-liq-stipple";
 const STIPPLE_SWAP = 14.3;
-// Pattern layers drawn right above a zone's fill.
+// Pattern layers, drawn over every zone fill: where a landslide zone lies inside a
+// liquefaction zone, its opaque yellow hides the magenta, and the dots (the rim on the yellow)
+// still say the ground is in both.
 const OVERLAY = { liq: { id: STIPPLE_LAYER, pattern: ["step", ["zoom"], STIPPLE.light.id, STIPPLE_SWAP, STIPPLE.dark.id] } };
 // The fault traces (inferred ones on their own layer: a dash cannot vary by feature), and a
 // ground-colored casing under them so they read over the dark era cells.
 const FAULTS = { traces: "faults", inferred: "faults-inferred", casing: "faults-casing" };
 // Solid ground-colored lines under a zone's outline, for the same reason.
 const LINE_CASING = { ap: { id: "zone-ap-casing", width: 3.25, opacity: 0.85 } };
-// Layers that follow a zone's switch besides its fill and outline.
-const EXTRA_LAYERS = {
-  liq: [STIPPLE_LAYER],
-  ap: [LINE_CASING.ap.id, FAULTS.casing, FAULTS.traces, FAULTS.inferred],
-};
 // The era cells are opaque up to FULL_AT and faded out by CELLS_GONE: under them the zones lie
 // on dark indigo, past them on the light ground of building zoom.
 const FULL_AT = 14;
 const CELLS_GONE = 14.6;
+// A band inside a zone's edge, fading in as the cells fade out. At building zoom the fault
+// zone's gray wash alone reads as pavement; the band marks the strip the way a zoning map
+// marks a district, in ink, with no hue. Offset inward: tiles wind outer rings clockwise.
+const LINE_BAND = { ap: { id: "zone-ap-band", width: 10, opacity: 0.3 } };
+// Layers that follow a zone's switch besides its fill and outline.
+const EXTRA_LAYERS = {
+  liq: [STIPPLE_LAYER],
+  ap: [LINE_BAND.ap.id, LINE_CASING.ap.id, FAULTS.casing, FAULTS.traces, FAULTS.inferred],
+};
 // Fill opacity by zoom: `stops`, then the zone's ZONES opacity (the one the CSS tokens use)
 // from `settled` on. Liquefaction is a tint at every zoom. Landslide cannot be: yellow is the
 // indigo's complement, so a see-through yellow over the cells turns khaki. It is opaque for
@@ -56,9 +62,10 @@ const FILL_BY_ZOOM = {
 // where its fill thins.
 const LINE_FROM = { liq: 8, sl: CELLS_GONE, ap: 8 };
 // The source layer an outline is drawn from when it is not the zone's polygons: the
-// liquefaction polygons are cut along the state's quadrangle sheets, so outlining them draws
-// straight seams across each zone; `liq-edge` is the same edges with those seams removed.
-const LINE_LAYER = { liq: "liq-edge" };
+// liquefaction and landslide polygons are cut along the state's quadrangle sheets, so
+// outlining them draws straight seams across each zone; the edge layers are the same edges
+// with those seams removed (pipeline/zones.py). `slide-edge` is in the z13 tiles only.
+const LINE_LAYER = { liq: "liq-edge", sl: "slide-edge" };
 const LINE_WIDTH = { sl: 1 }; // the rest are 1.25px
 const LINE_DASH = { ap: [3, 2] };
 // Over the dark cells (below BUILDING zoom) an outline needs a light color; over the light
@@ -94,14 +101,18 @@ function hatchImage({ size, width, color }, ratio = 2) {
 }
 
 // Dots on a square tile, drawn at `ratio` for a sharp pattern on high-density screens.
-function stippleImage({ size, dots }, { r, color, alpha }, ratio = 2) {
+// A `rim` is a ring around each dot, so it reads over a light ground as well as a dark one.
+function stippleImage({ size, dots }, { r, color, alpha, rim }, ratio = 2) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size * ratio;
   const g = canvas.getContext("2d");
   g.scale(ratio, ratio);
-  g.fillStyle = color;
   g.globalAlpha = alpha;
-  for (const [x, y] of dots) { g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI); g.fill(); }
+  for (const [x, y] of dots) {
+    g.beginPath(); g.arc(x, y, r, 0, 2 * Math.PI);
+    g.fillStyle = color; g.fill();
+    if (rim) { g.lineWidth = rim.width; g.strokeStyle = rim.color; g.stroke(); }
+  }
   return g.getImageData(0, 0, size * ratio, size * ratio);
 }
 
@@ -126,17 +137,25 @@ export function addZoneLayers(gl, { url, outsideUrl, before, beforeLabels }) {
   addPatterns(gl);
   const layer = (spec, at = before) => gl.addLayer({ source: SOURCE, ...spec }, at);
 
-  for (const zone of FILL_ORDER.map((key) => SWITCHED.find((z) => z.key === key))) {
+  const filled = FILL_ORDER.map((key) => SWITCHED.find((z) => z.key === key));
+  for (const zone of filled) {
     layer({ id: fillId(zone), type: "fill", "source-layer": zone.layer,
       paint: { "fill-color": zone.fill, "fill-opacity": fillOpacity(zone), "fill-antialias": false } });
-    const overlay = OVERLAY[zone.key];
-    if (overlay) layer({ id: overlay.id, type: "fill", "source-layer": zone.layer, paint: { "fill-pattern": overlay.pattern } });
+  }
+  for (const zone of filled.filter((z) => OVERLAY[z.key])) {
+    const { id, pattern } = OVERLAY[zone.key];
+    layer({ id, type: "fill", "source-layer": zone.layer, paint: { "fill-pattern": pattern } });
   }
   layer({ id: HATCH_LAYER, type: "fill", "source-layer": NOEVAL.layer,
     paint: { "fill-pattern": HATCH.id, "fill-opacity": HATCH_OPACITY } });
   for (const zone of SWITCHED) {
     const from = LINE_FROM[zone.key];
     const sourceLayer = LINE_LAYER[zone.key] ?? zone.layer;
+    const band = LINE_BAND[zone.key];
+    if (band) layer({ id: band.id, type: "line", "source-layer": sourceLayer, minzoom: FULL_AT,
+      layout: { "line-join": "round" },
+      paint: { "line-color": zone.line, "line-width": band.width, "line-offset": band.width / 2,
+        "line-opacity": byZoom([[FULL_AT, 0], [CELLS_GONE, band.opacity]]) } });
     const casing = LINE_CASING[zone.key];
     if (casing) layer({ id: casing.id, type: "line", "source-layer": sourceLayer, minzoom: from,
       layout: { "line-join": "round" },

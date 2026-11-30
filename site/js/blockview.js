@@ -14,7 +14,9 @@ const FIRST_YEAR = 1880; // the years axis is the same for every block, so the r
 const LAST_YEAR = new Date().getFullYear();
 const SPAN = LAST_YEAR - FIRST_YEAR + 1;
 const DECADES = [1900, 1950, 2000];
-const MIN_SCALE_M = 12; // the height scale never tops out below 12 m
+// The tallest bar fills the plot and its label (feet) is the scale; a block of sheds still
+// tops out at one story, so it does not read as a row of houses.
+const MIN_SCALE_M = 4;
 const NO_HEIGHT_M = 3; // a building with no height is drawn this tall
 const YEAR_STACK = 96; // px: the tallest year bar
 const YEAR_UNIT = 16; // px per building, at most

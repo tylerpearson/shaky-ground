@@ -3,7 +3,8 @@
 // one cell: the share as a whole percent on the zone's color, stronger the larger the share
 // (design.md section 8). "Not evaluated" is always drawn as the hatch, never as an empty
 // (clean-looking) cell. Each chart is one figure for a screen reader: the era chart reads as
-// a list, the place table as a table whose column headers sort it.
+// a list with one tab stop (the arrows move along its columns, each showing its tooltip),
+// the place table as a table whose column headers sort it.
 import { ERAS, ZONES, UNKNOWN, UNKNOWN_LABEL } from "./era.js";
 import { h } from "./dom.js";
 import { builtPhrase, count, compactCount, share } from "./format.js";
@@ -30,20 +31,25 @@ function zoneCell(tag, zone, n, of, strength, { place = "", spoken, ...extra } =
     spoken && h("span", { class: "sr-only" }, spoken));
 }
 
-// Shows the tooltip for whichever [data-i] the pointer is on, at the point `anchor` gives
-// for it (the pointer itself when there is none). Pointer only: the same numbers are in the
-// figure's text for a screen reader.
+// Shows the tooltip for whichever [data-i] the pointer is on, or holds keyboard focus, at
+// the point `anchor` gives for it (the pointer itself when there is none; the middle of the
+// focused element without either). The box is for the eye: what it says is also in the
+// marks' own text for a screen reader.
 function wireTip(figure, tip, contentOf, anchor = null) {
   let current = null;
   const at = (target, e) => {
-    const i = target?.closest("[data-i]")?.dataset.i;
+    const mark = target?.closest("[data-i]");
+    const i = mark?.dataset.i;
     if (i == null) {
       current = null;
       tip.hide();
       return;
     }
     const box = figure.getBoundingClientRect();
-    const point = anchor ? anchor(i, box) : { x: e.clientX - box.left, y: e.clientY - box.top };
+    const own = mark.getBoundingClientRect();
+    const point = anchor ? anchor(i, box)
+      : e ? { x: e.clientX - box.left, y: e.clientY - box.top }
+      : { x: own.left + own.width / 2 - box.left, y: own.top + own.height / 2 - box.top };
     if (i !== current) {
       current = i;
       tip.show(contentOf(i), point);
@@ -51,7 +57,32 @@ function wireTip(figure, tip, contentOf, anchor = null) {
   };
   figure.addEventListener("pointermove", (e) => at(e.target, e));
   figure.addEventListener("pointerdown", (e) => at(e.target, e));
-  figure.addEventListener("pointerleave", () => at(null));
+  // Leaving with the pointer goes back to the focused mark, if any.
+  figure.addEventListener("pointerleave", () => at(figure.contains(document.activeElement) ? document.activeElement : null));
+  figure.addEventListener("focusin", (e) => at(e.target));
+  figure.addEventListener("focusout", (e) => { if (!figure.contains(e.relatedTarget)) at(null); });
+  // Escape puts the box away and leaves focus where it is (the next arrow brings it back).
+  figure.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || current == null) return;
+    e.preventDefault(); // not also the Escape that closes the block panel
+    at(null);
+  });
+}
+
+// One tab stop for a row of marks; the arrows, Home and End move along it.
+function rovingFocus(container, marks) {
+  marks.forEach((mark, j) => mark.setAttribute("tabindex", j === 0 ? "0" : "-1"));
+  container.addEventListener("keydown", (e) => {
+    const i = marks.indexOf(document.activeElement);
+    if (i < 0) return;
+    const last = marks.length - 1;
+    const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: last }[e.key];
+    if (to == null) return;
+    e.preventDefault();
+    const next = Math.max(0, Math.min(last, to));
+    marks.forEach((mark, j) => mark.setAttribute("tabindex", j === next ? "0" : "-1"));
+    marks[next].focus();
+  });
 }
 
 // ---------- By era ----------
@@ -85,15 +116,18 @@ export function eraChart(meta) {
   // Grid columns: 1 the row labels, 2-6 the eras, 7 the break, 8 No year.
   const col = (i) => (columns[i].unknown ? "8" : String(i + 2));
 
-  const bars = columns.map((c, i) => h("div", { class: "era-col", "data-i": i, style: `grid-area:1/${col(i)}` },
-    h("span", { class: "axis era-count" }, compactCount(c.n)),
+  // Each column is an item of the list a screen reader reads, and one stop of the chart's
+  // single tab stop; its sentence is its spoken text.
+  const bars = columns.map((c, i) => h("li", { class: "era-col", "data-i": i, style: `grid-area:1/${col(i)}` },
+    h("span", { class: "sr-only" }, eraSentence(c)),
+    h("span", { class: "axis era-count", "aria-hidden": "true" }, compactCount(c.n)),
     h("i", {
       class: "era-bar", "data-light": LIGHT.has(c.color) || null,
       style: `height:${Math.max(1, Math.round((c.n / tallest) * BAR_MAX))}px;background:${c.color}`,
     })));
 
   // The ground line, with each boundary year at the joint to the right of its era.
-  const axis = columns.map((c, i) => h("div", { class: "era-axis axis", style: `grid-area:2/${col(i)}` },
+  const axis = columns.map((c, i) => h("div", { class: "era-axis axis", "aria-hidden": "true", style: `grid-area:2/${col(i)}` },
     c.unknown ? h("span", { class: "era-none-label" }, UNKNOWN_LABEL)
       : i < ERAS.length - 1 ? h("span", { class: "era-tick" }, ERAS[i].to) : null));
 
@@ -101,21 +135,23 @@ export function eraChart(meta) {
     const shares = columns.map((c) => ratio(c[zone.key], c.n));
     const largest = Math.max(...shares) || 1;
     return [
-      h("span", { class: "axis era-row-label", style: `grid-area:${r + 3}/1` }, label),
+      h("span", { class: "axis era-row-label", "aria-hidden": "true", style: `grid-area:${r + 3}/1` }, label),
       columns.map((c, i) => zoneCell("div", zone, c[zone.key], c.n, shares[i] / largest,
-        { place: `grid-area:${r + 3}/${col(i)}`, "data-i": i })),
+        { place: `grid-area:${r + 3}/${col(i)}`, "data-i": i, "aria-hidden": "true" })),
     ];
   });
 
   const tipEl = h("div", { class: "tip", hidden: true, "aria-hidden": "true" });
-  // The grid is drawn for the eye; a screen reader gets the same numbers as one list.
+  // The columns are the list (display: contents keeps them items of the grid); the axis and
+  // the zone rows repeat their numbers for the eye only.
+  const list = h("ol", { class: "era-cols", role: "list", "aria-label": "Footprints by era" }, bars);
+  rovingFocus(list, bars);
   const figure = h("figure", { class: "chart era-chart" },
-    h("ul", { class: "sr-only" }, columns.map((c) => h("li", {}, eraSentence(c)))),
-    h("div", { class: "era-grid", "aria-hidden": "true" }, bars, axis, rows),
+    h("div", { class: "era-grid" }, list, axis, rows),
     tipEl);
   // The box stands on the column's count, over the plot's empty top, clear of the rows.
   const top = (i, box) => {
-    const mark = bars[i].firstChild.getBoundingClientRect();
+    const mark = bars[i].querySelector(".era-count").getBoundingClientRect();
     return { x: mark.left + mark.width / 2 - box.left, y: mark.top - box.top };
   };
   wireTip(figure, createTip(tipEl, { above: true }),

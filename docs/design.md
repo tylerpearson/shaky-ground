@@ -234,29 +234,30 @@ quake marks before the first place label. The roof rings are not a map layer (se
 | 2 | `cells` | fill | 8 to 15 | color `cellEraColorExpression()`; no outline, no antialiasing; opacity 1 through z14, fading to 0 by z14.6 |
 | 3 | `zone-ap-fill` | fill | 8+ | `#131426` at 0.10 |
 | 4 | `zone-liq-fill` | fill | 8+ | `#c03a92`; opacity 0.3 from z9 through z12, 0.26 from z14 |
-| 5 | `zone-liq-stipple` | fill | 8+ | `fill-pattern`: `stipple-liq-light` below z14.3, `stipple-liq-dark` from z14.3 (section 6); source layer `liq` |
-| 6 | `zone-slide-fill` | fill | 8+ | `#f7e98c`; opacity 1 from z9 through z14.6 (while there are cells under it), 0.7 from z15.2 |
+| 5 | `zone-slide-fill` | fill | 8+ | `#f7e98c`; opacity 1 from z9 through z14.6 (while there are cells under it), 0.7 from z15.2 |
+| 6 | `zone-liq-stipple` | fill | 8+ | `fill-pattern`: `stipple-liq-light` below z14.3, `stipple-liq-dark` from z14.3 (section 6); source layer `liq`; over both fills, so a landslide zone inside a liquefaction zone keeps its dots |
 | 7 | `zone-ne-hatch` | fill | 8+ | `fill-pattern: "hatch-ne"`, opacity 0.8; always drawn |
 | 8 | `zone-liq-line` | line | 8+ | source layer `liq-edge` (the outline without the state's map-sheet seams); 1.25px; `#f6a9d8` through z14, turning to `#8a1f66` by z14.6; fades in over half a zoom |
-| 9 | `zone-slide-line` | line | 14.6+ | `#a8900f`, 1px, full color (fades in over half a zoom) |
-| 10 | `zone-ap-casing` | line | 8+ | `#f1f2f6` (the ground), 3.25px, at 0.85, round joins |
-| 11 | `zone-ap-line` | line | 8+ | `#131426`, 1.25px, dash `[3, 2]`, full color |
-| 12 | `outside-fill` | fill | 8+ | `#f1f2f6` (the ground) at 0.82 through z12, fading to 0 at z14 |
-| 13 | `outside-line` | line | 8+ | `#131426`, 1px, at 0.3 through z12, fading to 0 at z14 |
-| 14 | basemap `water`, `waterway` | | | section 3 |
-| 15 | basemap roads | | | section 3 |
-| 16 | `faults-casing` | line | 8+ | `#f1f2f6` (the ground); width 2.6px at z8, 3px at z12, 3.6px at z16; opacity 0.75, 0.4 for `age` 2 or 3; round caps and joins |
-| 17 | `faults`, `faults-inferred` | line | 8+ | `#131426`; width 0.6px at z8, 1px at z12, 1.6px at z16; inferred traces dashed `[4, 3]`; `age` 2 or 3 at opacity 0.5, else 1 |
-| 18 | `shaking-casing`, `shaking-line` | line | all | section 7; Northridge mode only |
-| 19 | basemap street-name labels | symbol | | section 3 |
-| 20 | `buildings` | fill-extrusion | 14+ | color `eraColorExpression()`, or `context` `#e6e7ee` while a block is open; height `h`, true scale, rising with zoom from 0 at z14 to full at z14.3; no `h`: flat; `fill-extrusion-vertical-gradient: true`; opacity 1, 0.5 during replay |
-| 21 | `buildings-block` | fill-extrusion | 14+ | era color, filtered to the open `blk`; opacity 1 |
-| 22 | `shaking-label` | symbol | all | section 7; Northridge mode only |
-| 23 | `quakes-glow`, `quakes` | circle | all | section 7 |
-| 24 | basemap place labels | symbol | | section 3 |
+| 9 | `zone-slide-line` | line | 14.6+ | source layer `slide-edge` (likewise; z13 tiles only); `#a8900f`, 1px, full color (fades in over half a zoom) |
+| 10 | `zone-ap-band` | line | 14+ | `#131426`, 10px, offset 5px into the zone; opacity 0 at z14 to 0.3 at z14.6; round joins |
+| 11 | `zone-ap-casing` | line | 8+ | `#f1f2f6` (the ground), 3.25px, at 0.85, round joins |
+| 12 | `zone-ap-line` | line | 8+ | `#131426`, 1.25px, dash `[3, 2]`, full color |
+| 13 | `outside-fill` | fill | 8+ | `#f1f2f6` (the ground) at 0.82 through z12, fading to 0 at z14 |
+| 14 | `outside-line` | line | 8+ | `#131426`, 1px, at 0.3 through z12, fading to 0 at z14 |
+| 15 | basemap `water`, `waterway` | | | section 3 |
+| 16 | basemap roads | | | section 3 |
+| 17 | `faults-casing` | line | 8+ | `#f1f2f6` (the ground); width 2.6px at z8, 3px at z12, 3.6px at z16; opacity 0.75, 0.4 for `age` 2 or 3; round caps and joins |
+| 18 | `faults`, `faults-inferred` | line | 8+ | `#131426`; width 0.6px at z8, 1px at z12, 1.6px at z16; inferred traces dashed `[4, 3]`; `age` 2 or 3 at opacity 0.5, else 1 |
+| 19 | `shaking-casing`, `shaking-line` | line | all | section 7; Northridge mode only |
+| 20 | basemap street-name labels | symbol | | section 3 |
+| 21 | `buildings` | fill-extrusion | 14+ | color `eraColorExpression()`, or `context` `#e6e7ee` while a block is open; height `h`, true scale, rising with zoom from 0 at z14 to full at z14.3; no `h`: flat; `fill-extrusion-vertical-gradient: true`; opacity 1, 0.5 during replay |
+| 22 | `buildings-block` | fill-extrusion | 14+ | era color, filtered to the open `blk`; opacity 1 |
+| 23 | `shaking-label` | symbol | all | section 7; Northridge mode only |
+| 24 | `quakes-glow`, `quakes` | circle | all | section 7 |
+| 25 | basemap place labels | symbol | | section 3 |
 
-The Fault zone switch shows and hides layers 3, 10, 11, 16 and 17 together; the
-Liquefaction switch, layers 4, 5 and 8. The casings (10, 16) are ground-colored lines under
+The Fault zone switch shows and hides layers 3, 10, 11, 12, 17 and 18 together; the
+Liquefaction switch, layers 4, 6 and 8. The casings (11, 17) are ground-colored lines under
 the dashed outline and the traces, so both read over the dark era cells at county zoom.
 
 - **Cells.** Flat, never extruded: a height means nothing at 250 m. The grid is 250 m from
@@ -367,8 +368,8 @@ the building tooltip carry it there.
 | Zone | Key | Fill | Opacity | Tint on ground | Outline |
 |---|---|---|---|---|---|
 | Liquefaction | `liq` | `#c03a92` plus stipple | 0.3 from z9 through z12, 0.26 from z14 | `#e4c2dc` at 0.26 | 1.25px from z8, drawn from `liq-edge`: `#f6a9d8` over the era cells, turning to `#8a1f66` by z14.6 over the ground |
-| Landslide | `sl` | `#f7e98c` | 1 from z9 through z14.6, 0.7 from z15.2 | `#f5ecac` at 0.7 | `#a8900f`, 1px, solid, from z14.6 |
-| Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, 1.25px, dashed `[3, 2]`, from z8, over a 3.25px ground casing at 0.85 |
+| Landslide | `sl` | `#f7e98c` | 1 from z9 through z14.6, 0.7 from z15.2 | `#f5ecac` at 0.7 | `#a8900f`, 1px, solid, from z14.6, drawn from `slide-edge` |
+| Fault zone (Alquist-Priolo) | `ap` | `#131426` | 0.10 | `#dbdce1` | `#131426`, 1.25px, dashed `[3, 2]`, from z8, over a 3.25px ground casing at 0.85; from building zoom, a 10px ink band at 0.3 inside the edge |
 | Not evaluated | `ne` | hatch | 0.8 | | none |
 
 Landslide zones are 21,942 slivers on the slopes, and yellow is the indigo's complement: a
@@ -391,51 +392,83 @@ light stipple and a light pink edge. At building zoom, over the light ground, th
 and the edge turn dark.
 
 Magenta for ground that can turn liquid, pale yellow for slopes that can slide, a gray wash with a
-dashed edge for the regulatory strip along a fault. Magenta cannot be read as water (the
+dashed edge for the regulatory strip along a fault. At building zoom the fault zone's wash
+alone reads as pavement, so from z14 a 10px ink band at 0.3 runs inside its dashed edge
+(`zone-ap-band`, offset inward: the tiles wind outer rings clockwise), the way a zoning map
+marks a district. It stays ink, with no hue: red or orange would be a verdict, and the band
+and the dash carry the zone without a heavier fill that would hide the buildings in it.
+
+**Where zones overlap.** Landslide slivers lie inside liquefaction zones in canyon mouths,
+gravel pits and river banks (Irwindale, the Sepulveda Basin edges). Over the cells the
+landslide fill is opaque, so it hides the magenta under it; the stipple is drawn above both
+fills, so the yellow keeps the liquefaction dots, and the light dots carry a thin dark rim
+that shows on the yellow. At building zoom the yellow wash over the magenta tint is a
+slightly warmer yellow with the dark dots on it. Magenta cannot be read as water (the
 water is gray-violet and no zone is blue), as an era (the indigo ramp has no pink in it, and
 the stipple is a texture no era has), or as a verdict color (it is not red, orange or
 green). The yellow is pale and greenish-lemon, clear of the orange of a verdict color.
 Magenta and yellow differ in lightness as well as hue, so they stay apart under red-green
 color blindness.
 
-**Liquefaction outline without sheet seams.** The state publishes liquefaction zones one
+**Outlines without sheet seams.** The state publishes liquefaction and landslide zones one
 7.5′ map sheet at a time, so a zone that crosses a sheet edge arrives as two polygons, and
-an outline drawn from them runs a straight line through the zone along the sheet edge. The
-outline is therefore drawn from tile layer `liq-edge`, the same rings with those seam
-segments removed (`pipeline/zones.py`; docs/architecture.md). Where a zone stops at a sheet
-whose neighbour was not evaluated, that straight edge is a sheet edge too and has no
-outline; the fill still ends there against the hatch.
+an outline drawn from them runs a straight line through the zone along the sheet edge (at
+Palos Verdes, a 1.3 km line through the landslide zone). The outlines are therefore drawn
+from tile layers `liq-edge` and `slide-edge`, the same rings with those seam segments
+removed (`pipeline/zones.py`, `edge_features`; tested by `pipeline/tests`;
+docs/architecture.md). `slide-edge` is as large as the landslide polygons and its outline is
+drawn only from z14.6, so it is in the z13 tiles only. Where a zone stops at a sheet whose
+neighbour was not evaluated, that straight edge is a sheet edge too and has no outline; the
+fill still ends there against the hatch. Where two sheets' landslide polygons do not quite
+meet, a hairline of ground can still show along the sheet edge in the wash.
 
-**Liquefaction stipple** (`zone-liq-stipple`, directly above `zone-liq-fill`, same source
-layer `liq`): two dots per 12px tile, at (3, 3) and (9, 9), from `STIPPLE` in `era.js`,
-drawn at pixel ratio 2. Light, `#fbd0ea`, radius 0.9px, alpha 0.7, below z14.3 (over the
-dark cells); dark, `#8a1f66`, radius 0.8px, alpha 0.38, from z14.3 (over the light ground,
-midway through the cells fading out).
+**Liquefaction stipple** (`zone-liq-stipple`, above every zone fill, source layer `liq`): two
+dots per 12px tile, at (3, 3) and (9, 9), from `STIPPLE` in `era.js`, drawn at pixel ratio
+2. Light, `#fbd0ea` with a 0.4px `#8a1f66` rim, radius 0.9px, alpha 0.8, below z14.3 (over
+the dark cells; the rim is what shows on the landslide yellow); dark, `#8a1f66`, radius
+0.8px, alpha 0.38, from z14.3 (over the light ground, midway through the cells fading
+out).
 
-Landslide checks, 2026-11-30, with the functions of the dataviz skill's
-`validate_palette.js` (OKLab ΔE x 100, normal / protan / deutan / tritan), on the colors as
-drawn (the fill composited over what is under it):
+Zone checks, 2026-11-30, with the functions of the dataviz skill's `validate_palette.js`
+(OKLab ΔE x 100, normal / protan / deutan / tritan; WCAG contrast), on the colors as drawn:
+each fill composited over what is under it at its current opacity.
 
-| Pair | ΔE |
-|---|---|
-| landslide vs a cell, darkest era to lightest | 73.8 / 72.4 / 75.0 / 72.0 to 32.2 / 30.8 / 33.2 / 25.5 |
-| landslide vs a No year cell | 22.7 / 22.0 / 23.2 / 19.5 |
-| landslide vs liquefaction (0.3) over a cell, worst (No year) | 30.1 / 30.3 / 29.4 / 25.4 |
-| landslide over the darkest era vs over the ground (one zone, one color) | 0 (opaque) |
-| landslide vs water | 16.1 / 15.7 / 16.5 / 10.4 |
-| landslide vs signal | 35.6 / 39.4 / 28.5 / 36.3 |
-| building zoom: wash `#f5ecac` vs ground | 9.1 / 9.5 / 8.8 / 4.3 |
-| building zoom: wash vs liquefaction tint | 14.7 / 14.5 / 13.4 / 8.9 |
-| building zoom: wash vs water | 14.2 / 13.6 / 14.6 / 11.3 |
-| building zoom: wash vs park | 7.4 / 7.6 / 7.5 / 4.1 |
-| building zoom: outline `#a8900f` vs ground | 33.5 / 35.1 / 32.7 / 30.9 (contrast 2.82:1) |
+| Pair | ΔE | Contrast |
+|---|---|---|
+| **County zoom, over the cells** | | |
+| landslide vs a cell, darkest era to lightest | 73.8 / 72.4 / 75.0 / 72.0 to 32.2 / 30.8 / 33.2 / 25.5 | 14.47 to 2.28:1 |
+| landslide vs a No year cell | 22.7 / 22.0 / 23.2 / 19.5 | 1.92:1 |
+| landslide vs liquefaction (0.3) over a cell, worst (No year) | 30.0 / 30.3 / 29.3 / 25.4 | 2.49:1 |
+| liquefaction (0.3) over a cell vs the bare cell, darkest era / middle era / No year | 12.5 / 8.5 / 11.1 / 13.6; 6.4 / 1.4 / 3.2 / 8.6; 8.6 / 8.5 / 6.4 / 8.3 | 1.34, 1.09, 1.30:1 |
+| fault zone (0.1) over a cell vs the bare cell, worst to best | 0.4 to 4.8, all four | 1.00 to 1.20:1 |
+| light stipple rim (0.8) on landslide yellow | 44.5 / 46.7 / 41.9 / 41.0 | 4.69:1 |
+| light liquefaction outline on landslide yellow | 21.7 / 21.0 / 17.5 / 12.2 | 1.47:1 |
+| landslide vs water | 16.1 / 15.7 / 16.5 / 10.4 | 1.34:1 |
+| liquefaction (0.3) on bare ground vs water | 5.5 / 2.4 / 0.2 / 6.3 | 1.03:1 |
+| **Building zoom, over the ground** | | |
+| liquefaction tint `#e4c2dc` vs ground / park / water | 12.1 / 12.8 / 11.1 / 11.9; 10.6 / 10.8 / 8.8 / 9.9; 5.0 / 1.1 / 1.7 / 5.8 | 1.44, 1.34, 1.03:1 |
+| landslide wash `#f5ecac` vs ground / park / water | 9.1 / 9.5 / 8.8 / 4.3; 7.4 / 7.6 / 7.5 / 4.1; 14.2 / 13.6 / 14.6 / 11.3 | 1.07, 1.00, 1.38:1 |
+| fault zone tint `#dbdce1` vs ground / park / water | 6.6, 4.4, 6.1 (all four) | 1.22, 1.14, 1.21:1 |
+| fault zone band `#9fa0a9` vs ground / park / its own tint | 25.4, 22.9, 18.8 (all four) | 2.32, 2.16, 1.90:1 |
+| liquefaction tint vs landslide wash / fault tint; landslide wash vs fault tint | 14.7 / 14.5 / 13.4 / 8.9; 6.5 / 6.3 / 4.6 / 6.3; 9.8 / 9.6 / 9.8 / 5.5 | |
+| landslide over liquefaction `#f1dda4` vs landslide alone / liquefaction alone | 3.8 / 4.0 / 3.5 / 3.7; 12.0 / 11.8 / 11.1 / 5.5 | |
+| dark stipple dot on that overlap vs the overlap | 19.6 / 20.5 / 18.7 / 18.7 | 1.91:1 |
+| landslide outline `#a8900f` vs its wash; liquefaction outline `#8a1f66` vs its tint | 28.4 / 29.3 / 28.1 / 27.9; 42.5 / 46.1 / 40.7 / 42.4 | 2.62, 5.29:1 |
+| newest era vs liquefaction tint / fault tint; No year vs liquefaction tint | 18.3 / 15.6 / 19.0 / 18.9; 22.7 / 21.9 / 23.5 / 21.4; 12.8 / 10.7 / 11.9 / 12.7 | 1.75, 2.06, 1.47:1 |
 
-The ochre wash it replaced measured 7 to 22 against the cell under it and 12 to 15 against
-liquefaction on the same cell. At building zoom the wash alone is weak against the ground
-and the park (a pale yellow on a pale ground always is); there the outline carries the
-zone. The remaining checks of the liquefaction tint (vs ground, vs water) are to be re-run
-at its zoom stops: the values recorded before were for fill opacity 0.45 and water
-`#d5d9e1`, and no longer hold.
+What the low pairs mean, and what carries them:
+
+- **Liquefaction over the middle eras** (1.4 protan, 3.2 deutan) and **the fault zone over any
+  cell** (under 5) do not read as a tint. The liquefaction zone is carried there by its dots
+  and its light outline, the fault zone by its cased dashed outline and its cased traces.
+- **Liquefaction vs water** (1.1 protan, 1.7 deutan, contrast 1.03:1) fails for a red-green
+  color-blind reader: as tints they are the same gray. The dots and the outline carry it;
+  water has neither. Darkening the water (`style/basemap.json`, `MAP.water`) would separate
+  them by lightness.
+- **Landslide over liquefaction vs landslide alone** (3.8): the overlap is the landslide
+  color by design; the liquefaction dots say it is in both zones.
+- **The landslide wash and the fault tint on the ground and the park** (4 to 10): pale on
+  pale. The landslide outline and the fault zone's band carry them.
 
 Each zone also has a second cue besides hue: its outline style, its place (flats, slopes,
 strips along a fault line), its key entry, and its name in words in every tooltip, card
@@ -471,7 +504,9 @@ map.addImage(HATCH.id, hatchImage(HATCH), { pixelRatio: 2 });
 
 Add it before the layer, and again on `styleimagemissing`. The layer is a plain `fill` with
 `"fill-pattern": HATCH.id`. The same hatch in CSS, for the key swatch and the panels, is
-the `--hatch` token (section 10).
+the `--hatch` token (section 10): the same 8px tile as an SVG image, the same stroke at the
+layer's 0.8, so the key swatch looks like the map. (Until 2026-11-30 it was a 1px repeating
+gradient, which antialiased to a fainter, broken hatch than the map's.)
 
 **Faults** are ink lines, thin, above the roads and below the buildings, each over a
 ground-colored casing (`faults-casing`: 2.6px at z8, 3px at z12, 3.6px at z16, opacity
@@ -500,8 +535,8 @@ A zone switch is a `button role="switch"`: a 14px swatch and the name at 12px. T
 Liquefaction swatch is the tint `--zone-liq-tint` with a 1px `--zone-liq-line` border and a
 small dot grid in the line color (6px grid, staggered: the map's stipple at key size). The
 Landslide swatch is its fill, solid, with a 1px border in its line color. The Fault zone swatch has a
-1px dashed ink border and a 1px ink line across the tint, the fault trace it switches with
-the zone. Off: the swatch is an empty box with a 1px `--ink-3` border and the name is
+1px dashed ink border, a 2px inset band (`--zone-ap-band`, the map's band), and a 1px ink
+line across the tint, the fault trace it switches with the zone. Off: the swatch is an empty box with a 1px `--ink-3` border and the name is
 `--ink-3`. "Not evaluated" and "No year" are plain rows, not buttons, and the hatch row does
 not change with the switches.
 
@@ -591,7 +626,9 @@ vanish: it settles at a floor until the mode is left, so the aftershock sequence
 on the map. The floor's `o` is by magnitude: 0.14 for M4 and below, times 1.6 per magnitude
 above that, capped at 0.5 (M5 0.22, M6 0.36, M6.7 0.5); its radius is 0.4 times the base
 radius. Past the age at which its fade meets its floor, the mark shrinks to that size. When the Northridge window
-finishes, its last frame stays on the map. Leaving Northridge mode (a second press on the
+finishes, the marks still alive live out their lives with the playhead at rest, and the
+last frame stays on the map with every mark at its floor, so the mainshock is the brightest
+mark left (with reduced motion, and on a page opened at the end, it is drawn settled at once). Leaving Northridge mode (a second press on the
 chip, or any return to the whole catalog) clears every mark and hides the contours.
 
 **Shaking contours.** The contours are shown whenever Northridge mode is on, the camera is
@@ -891,7 +928,8 @@ round 2: `--map-select` (selection is an ink ring, MAP.select is gone from era.j
   --zone-ap-opacity: 0.1;
   --zone-ap-tint: #dbdce1;
   --zone-ap-line: #131426;
-  --hatch: repeating-linear-gradient(135deg, var(--ink-3) 0 1px, transparent 1px 5.66px);
+  --zone-ap-band: rgb(19 20 38 / 0.3);  /* the band inside the zone's edge at building zoom */
+  --hatch: url("data:image/svg+xml,...") 0 0 / 8px 8px;  /* the map's 8px hatch tile, 1px --ink-3 at 0.8 */
 
   /* map colors, for reference; MapLibre reads them from era.js */
   --map-water: #c3c9d6;

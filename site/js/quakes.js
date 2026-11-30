@@ -3,6 +3,7 @@
 // No DOM, no map. Mark formulas: docs/design.md section 7.
 
 const MAX_LIFE = 8; // seconds of wall-clock time the largest mark stays on screen
+export const LONGEST_LIFE = MAX_LIFE; // aged this long, every kept mark has settled
 const MAX_MARKS = 4000; // newest marks kept per frame (the Northridge window holds 1,906)
 // The residue a kept mark settles to: opacity by magnitude, so the aftershocks build up as
 // faint dots while the mainshock stays plain (M4 and below 0.14, M5 0.22, M6 0.36, M6.7 0.5),
@@ -72,18 +73,21 @@ export function createCatalog(json) {
     // over its life. Oldest first, so the newest draw on top. Same object every call.
     // `keep` ({ start, end } in epoch seconds, or null): quakes in that span do not leave
     // when their life ends but settle at their residue floor, so the sequence builds up.
-    marks(time, speed, { grow = true, keep = null } = {}) {
+    // `aged`: wall-clock seconds added to every mark's age, so the marks of a stopped clock
+    // can live out their lives (LONGEST_LIFE settles them all).
+    marks(time, speed, { grow = true, keep = null, aged = 0 } = {}) {
       const hi = after(time);
-      let lo = after(time - MAX_LIFE * speed);
+      let lo = after(time - Math.max(0, MAX_LIFE - aged) * speed);
       if (keep) lo = Math.min(lo, after(Math.ceil(keep.start) - 1));
       const kept = (i) => keep !== null && t[i] >= keep.start && t[i] < keep.end;
+      const ageOf = (i) => ((time - t[i]) / speed + aged) / life[i]; // a share of its life
       let count = 0;
       for (let i = hi - 1; i >= lo && count < MAX_MARKS; i--) {
-        if ((time - t[i]) / speed < life[i] || kept(i)) count++;
+        if (ageOf(i) < 1 || kept(i)) count++;
       }
       let k = count;
       for (let i = hi - 1; i >= lo && k > 0; i--) {
-        const a = (time - t[i]) / speed / life[i];
+        const a = ageOf(i);
         const stays = kept(i);
         if (a >= 1 && !stays) continue;
         k--;

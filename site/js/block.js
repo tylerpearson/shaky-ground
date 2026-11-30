@@ -39,9 +39,9 @@ export function selectedBuilding() {
 // the record behind an unchanged selection does.
 const ringSelected = () => ctx.map.select(selectedBuilding());
 
-// Opens the panel for a block; `focus` is a building id on it. Resolves false, and changes
-// nothing, when no block has that key.
-export async function openBlock(key, { focus = null } = {}) {
+// Opens the panel for a block; `focus` is a building id on it. `frame: false` leaves the
+// camera where it is. Resolves false, and changes nothing, when no block has that key.
+export async function openBlock(key, { focus = null, frame = true } = {}) {
   const { drawer, map, data, state } = ctx;
   const mine = ++ticket;
   const block = await data.block(key);
@@ -64,13 +64,13 @@ export async function openBlock(key, { focus = null } = {}) {
   view.select(focus);
   state.set({ block: key, building: focus });
   ringSelected();
-  map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]));
+  if (frame) map.reveal(block.buildings.map((b) => [b.lon, b.lat, b.h ?? 0]));
   view.focus();
   return true;
 }
 
-// Opens the card for one building record that has no block.
-export function openBuilding(building) {
+// Opens the card for one building record that has no block; `frame` as in openBlock.
+export function openBuilding(building, { frame = true } = {}) {
   const { map, state } = ctx;
   const mine = ++ticket;
   building = withPlace(building);
@@ -83,7 +83,7 @@ export function openBuilding(building) {
   draw(withTileFacts(building), { focus: true });
   state.set({ block: null, building: building.id });
   ringSelected();
-  if (building.lon != null) map.reveal([[building.lon, building.lat, building.h ?? 0]]);
+  if (frame && building.lon != null) map.reveal([[building.lon, building.lat, building.h ?? 0]]);
 
   // A search record carries no height; the tiles do, once the camera has arrived.
   if (building.h == null) {

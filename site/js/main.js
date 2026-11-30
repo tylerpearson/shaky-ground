@@ -5,7 +5,7 @@
 import { createBus } from "./bus.js";
 import { changed, createStore, formatCamera, parseHash, syncHash } from "./state.js";
 import { loadData, TILES } from "./data.js";
-import { createMapView } from "./map.js";
+import { createMapView, firstCamera } from "./map.js";
 import { createDrawer } from "./drawer.js";
 import { renderKey, renderRamp } from "./key.js";
 import { createTip, buildingTip, cellTip } from "./tip.js";
@@ -103,9 +103,10 @@ async function start() {
   // The URL is navigable: Back and Forward (and an edited hash) re-apply it. A traversal
   // fires both popstate and hashchange, and applying the hash a second time would snap the
   // camera back and cancel the flight the first started, so a hash is applied once: only
-  // when it differs from the one the page last applied or wrote.
+  // when it differs from the one the page last applied or wrote. A hash that names an
+  // element (the skip link's #map) is a jump within the page, not a view to restore.
   const follow = () => {
-    if (location.hash === applied) return;
+    if (location.hash === applied || document.getElementById(location.hash.slice(1))) return;
     applied = location.hash;
     hash.quietly(() => applyUrl(parseHash(applied), { map, state }));
   };
@@ -136,31 +137,35 @@ function noData() {
 }
 
 // A building with a block opens the block around it; one without opens its own card.
-async function openSelection(building) {
-  if (building.blk && await openBlock(building.blk, { focus: building.id })) return;
-  openBuilding(building);
+// `frame: false` leaves the camera where it is.
+async function openSelection(building, { frame = true } = {}) {
+  if (building.blk && await openBlock(building.blk, { focus: building.id, frame })) return;
+  openBuilding(building, { frame });
 }
 
-// The block or building the URL names; true when it opened one. A building the named block
+// The block or building the URL names; true when it opened one. A URL that names a camera
+// lands on it: the panel opens without framing its buildings. A building the named block
 // does not hold (a block key from an older build, or none) is looked up in the tiles, so it
 // waits for the map to finish drawing the view the URL also named. A map that has nothing
 // left to draw (Back to an entry with the same camera) never goes idle again: no wait then.
-async function restoreSelection({ block, building }, map) {
-  if (block && await openBlock(block, { focus: building ?? null })) return true;
+async function restoreSelection({ camera, block, building }, map) {
+  const frame = !camera;
+  if (block && await openBlock(block, { focus: building ?? null, frame })) return true;
   if (building == null) return false;
   await map.ready;
   if (!map.gl.loaded()) await map.gl.once("idle");
   const found = map.buildingById(building);
-  if (found) await openSelection(found);
+  if (found) await openSelection(found, { frame });
   return !!found;
 }
 
-// A hash reached by Back, Forward or an edit: the camera jumps (when the URL names a view
-// other than the one shown), the zones, the playhead and the Northridge mode follow, and the
-// drawer opens, changes or closes to match.
+// A hash reached by Back, Forward or an edit: the camera jumps (when the URL's view, the
+// first-load one when it names none, is not the one shown), the zones, the playhead and the
+// Northridge mode follow, and the drawer opens, changes or closes to match.
 async function applyUrl(url, { map, state }) {
   const here = state.get().camera;
-  if (url.camera && (!here || formatCamera(url.camera) !== formatCamera(here))) map.flyTo(url.camera, { duration: 0 });
+  const camera = url.camera ?? firstCamera();
+  if (!here || formatCamera(camera) !== formatCamera(here)) map.flyTo(camera, { duration: 0 });
   state.set({ zones: url.zones ?? DEFAULTS.zones, t: url.t ?? null, northridge: !!url.northridge });
   const { block, building } = state.get();
   if ((url.block ?? null) === block && (url.building ?? null) === building) return;
